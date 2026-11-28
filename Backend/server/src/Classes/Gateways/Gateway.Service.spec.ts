@@ -114,6 +114,20 @@ describe("GatewayService", () => {
         }));
     });
 
+    it("resolve: o robot:snapshot chegando junto do connect não cria o gateway duas vezes", async () => {
+        let saved: typeof gateway | null = null;
+        gateways.getByIdentity.mockImplementation(async () => saved);
+        gateways.insert.mockImplementation(async () => (saved = gateway));
+
+        await service.onModuleInit();
+        const onGatewayUp = edge.onGatewayUp.mock.calls[0][0];
+        onGatewayUp(identity);                              // connect (vai pra fila)
+        const resolved = await service.resolve(identity);   // robô no mesmo instante
+
+        expect(resolved.uuid).toBe("gw-1");
+        expect(gateways.insert).toHaveBeenCalledTimes(1);
+    });
+
     it("getScenario: o cenário do gateway; 404 sem gateway", async () => {
         scenarios.getByGateway.mockResolvedValue({ uuid: "sc-1" });
         await expect(service.getScenario("gw-1")).resolves.toEqual({ uuid: "sc-1" });

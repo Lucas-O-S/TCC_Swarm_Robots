@@ -26,7 +26,7 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
 
     private socket: Socket | null = null;
 
-    private readonly stateListeners: ((state: EdgeRobotState) => void)[] = [];
+    private readonly stateListeners: ((state: EdgeRobotState, gateway: EdgeGatewayIdentity | null) => void)[] = [];
 
     private readonly statusListeners: ((event: EdgeRobotStatusEvent) => void)[] = [];
 
@@ -58,12 +58,11 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
         this.socket.on("connect", () => {
             this.warnedOffline = false;
             console.log(`[EDGE] conectado na borda em ${edgeConfig.url}`);
-            this.resync().catch((error) =>
-                console.error("[EDGE] erro ao sincronizar com a borda:", error.message ?? error),
-            );
-            this.resyncGateway().catch((error) =>
-                console.warn("[EDGE] não consegui ler gateway/arena da borda:", error.message ?? error),
-            );
+            // Gateway antes dos robôs: o snapshot já sai com a identidade.
+            this.resyncGateway()
+                .catch((error) => console.warn("[EDGE] não consegui ler gateway/arena da borda:", error.message ?? error))
+                .then(() => this.resync())
+                .catch((error) => console.error("[EDGE] erro ao sincronizar com a borda:", error.message ?? error));
         });
 
         this.socket.on("disconnect", (reason) => {
@@ -78,7 +77,7 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
             console.warn(`[EDGE] não conectou na borda em ${edgeConfig.url} (${error.message}) - tentando de novo em segundo plano`);
         });
 
-        this.socket.on(EdgeSocketEvents.RobotStates, (event: EdgeRobotStatesEvent) => this.onStates(event));
+        this.socket.on(EdgeSocketEvents.RobotStates, (event: EdgeRobotStatesEvent) => this.onStates(event, this.urlIdentity));
         this.socket.on(EdgeSocketEvents.RobotStatus, (event: EdgeRobotStatusEvent) => this.publishStatus(event));
         this.socket.on(EdgeSocketEvents.ArenaSnapshot, (arena: EdgeArenaView) => {
             if (this.urlIdentity) this.publishArena(this.urlIdentity, arena);
@@ -95,20 +94,20 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
 
         socket.on(EdgeSocketEvents.RobotSnapshot, (event: EdgeRobotSnapshotEvent) => {
             if (!Array.isArray(event?.robots)) return;
-            this.applySnapshot(event.robots);
+            this.applySnapshot(event.robots, identity);
         });
-        socket.on(EdgeSocketEvents.RobotStates, (event: EdgeRobotStatesEvent) => this.onStates(event));
+        socket.on(EdgeSocketEvents.RobotStates, (event: EdgeRobotStatesEvent) => this.onStates(event, identity));
         socket.on(EdgeSocketEvents.RobotStatus, (event: EdgeRobotStatusEvent) => this.publishStatus(event));
     }
 
     // A borda manda em lote; cada item segue pros listeners como antes.
-    private onStates(event: EdgeRobotStatesEvent): void {
+    private onStates(event: EdgeRobotStatesEvent, gateway: EdgeGatewayIdentity | null): void {
         if (!Array.isArray(event?.states)) return;
-        for (const state of event.states) this.publishState(state);
+        for (const state of event.states) this.publishState(state, gateway);
     }
 
     private async resync(): Promise<void> {
-        this.applySnapshot(await this.getRobots());
+        this.applySnapshot(await this.getRobots(), this.urlIdentity);
     }
 
     // Modo EDGE_URL: sem handshake, a identidade e a área vêm pelo REST.
@@ -119,9 +118,9 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
         this.publishArena(identity, await this.request<EdgeArenaView>("GET", "/v1/arena"));
     }
 
-    private applySnapshot(snapshots: EdgeRobotSnapshot[]): void {
+    private applySnapshot(snapshots: EdgeRobotSnapshot[], gateway: EdgeGatewayIdentity | null): void {
         for (const snapshot of snapshots) {
-            this.publishState(snapshot.state);
+            this.publishState(snapshot.state, gateway);
             this.publishStatus({ address: snapshot.address, status: snapshot.status, lastSync: snapshot.state.updatedAt });
         }
     }
@@ -131,8 +130,12 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
         this.socket = null;
     }
 
-    /** Assina os estados que chegam da borda (SwarmService). */
-    onState(callback: (state: EdgeRobotState) => void): void {
+    /**
+     * Assina os estados que chegam da borda (SwarmService), junto com o
+     * gateway da conexão que os mandou (null = modo EDGE_URL antes de ler o
+     * GET /v1/gateway).
+     */
+    onState(callback: (state: EdgeRobotState, gateway: EdgeGatewayIdentity | null) => void): void {
         this.stateListeners.push(callback);
     }
 
@@ -188,8 +191,8 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
         return this.request<EdgeRobotSnapshot[]>("GET", "/v1/robots");
     }
 
-    private publishState(state: EdgeRobotState): void {
-        for (const listener of this.stateListeners) listener(state);
+    private publishState(state: EdgeRobotState, gateway: EdgeGatewayIdentity | null): void {
+        for (const listener of this.stateListeners) listener(state, gateway);
     }
 
     private publishStatus(event: EdgeRobotStatusEvent): void {

@@ -1,6 +1,7 @@
-import { Column, DataType, Default, HasOne, Table } from "sequelize-typescript";
+import { Column, DataType, Default, HasMany, HasOne, Table } from "sequelize-typescript";
 import { BaseModel } from "./Base.Model";
 import { ScenarioModel } from "./Scenario.Model";
+import { RobotModel } from "./Robot.Model";
 import { GatewayMode } from "src/Enums/GatewayMode.enum";
 
 /**
@@ -35,4 +36,8 @@ export class GatewayModel extends BaseModel<GatewayModel> {
 
     @HasOne(() => ScenarioModel)
     scenario: ScenarioModel;
+
+    /** Robôs que este gateway ouviu por último. */
+    @HasMany(() => RobotModel)
+    robots: RobotModel[];
 }

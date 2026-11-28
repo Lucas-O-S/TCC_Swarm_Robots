@@ -55,58 +55,6 @@ INSERT INTO task_waypoints (task_id, order_index, x, y) VALUES
     ('00000000-0000-0000-0000-000000000002', 2, 300,  300);
 
 
-CREATE TABLE robots (
-    uuid UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-
-    -- Sempre em MAIÚSCULAS (Protocol.normalizeAddress): o Postgres compara com
-    -- caixa, então 'CCD2...' e 'ccd2...' seriam dois robôs diferentes.
-    address VARCHAR(16) NOT NULL UNIQUE
-        CONSTRAINT robots_address_upper CHECK (address = UPPER(address)),
-
-    name VARCHAR(255) NOT NULL,
-
-    application SMALLINT NOT NULL DEFAULT 0 CHECK (application BETWEEN 0 AND 4),
-
-    swarm_id VARCHAR(8) NOT NULL DEFAULT '0000',
-
-    status SMALLINT NOT NULL DEFAULT 1 CHECK (status BETWEEN 0 AND 2),
-
-    mode SMALLINT NOT NULL DEFAULT 0 CHECK (mode BETWEEN 0 AND 2),
-
-    calibrated SMALLINT NOT NULL DEFAULT 0,
-
-    battery FLOAT NOT NULL DEFAULT 3.0,
-
-    waypoints_threshold INT NOT NULL DEFAULT 100,
-
-    last_sync TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    task_id UUID NULL,
-
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL,
-
-    FOREIGN KEY (task_id) REFERENCES tasks(uuid)
-);
-
-CREATE TABLE position (
-    uuid UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    robot_id UUID NOT NULL,
-
-    source SMALLINT NOT NULL DEFAULT 0 CHECK (source BETWEEN 0 AND 1),
-
-    x FLOAT NOT NULL,
-    y FLOAT NOT NULL,
-    direction INT NULL,
-
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP NULL,
-
-    FOREIGN KEY (robot_id) REFERENCES robots(uuid)
-);
-
 -- Gateway = uma borda (EDGE_ID) + o transporte dela (GATEWAY_MODE) + a rede
 -- Mari (MARI_NETWORK_ID). Criado sozinho quando a borda conecta no /edge com
 -- essa identidade no handshake. O modo entra na chave porque a mesma borda em
@@ -124,6 +72,61 @@ CREATE TABLE IF NOT EXISTS gateways (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP NULL,
     CONSTRAINT gateways_identity UNIQUE (edge_id, mode, network_id)
+);
+
+CREATE TABLE robots (
+    uuid UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+
+    -- Sempre em MAIÚSCULAS (Protocol.normalizeAddress): o Postgres compara com
+    -- caixa, então 'CCD2...' e 'ccd2...' seriam dois robôs diferentes.
+    address VARCHAR(16) NOT NULL UNIQUE
+        CONSTRAINT robots_address_upper CHECK (address = UPPER(address)),
+
+    name VARCHAR(255) NOT NULL,
+
+    application SMALLINT NOT NULL DEFAULT 0 CHECK (application BETWEEN 0 AND 4),
+
+    status SMALLINT NOT NULL DEFAULT 1 CHECK (status BETWEEN 0 AND 2),
+
+    mode SMALLINT NOT NULL DEFAULT 0 CHECK (mode BETWEEN 0 AND 2),
+
+    calibrated SMALLINT NOT NULL DEFAULT 0,
+
+    battery FLOAT NOT NULL DEFAULT 3.0,
+
+    waypoints_threshold INT NOT NULL DEFAULT 100,
+
+    last_sync TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    task_id UUID NULL,
+
+    -- Gateway que ouviu o robô por último (SwarmService, pela conexão da
+    -- borda). NULL até a primeira vez que uma borda com identidade o ouvir.
+    gateway_id UUID NULL,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+
+    FOREIGN KEY (task_id) REFERENCES tasks(uuid),
+    FOREIGN KEY (gateway_id) REFERENCES gateways(uuid)
+);
+
+CREATE TABLE position (
+    uuid UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    robot_id UUID NOT NULL,
+
+    source SMALLINT NOT NULL DEFAULT 0 CHECK (source BETWEEN 0 AND 1),
+
+    x FLOAT NOT NULL,
+    y FLOAT NOT NULL,
+    direction INT NULL,
+
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP NULL,
+
+    FOREIGN KEY (robot_id) REFERENCES robots(uuid)
 );
 
 CREATE TABLE scenario (

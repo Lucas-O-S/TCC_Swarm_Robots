@@ -83,6 +83,16 @@ export class GatewayService extends BaseService<GatewayModel> implements OnModul
         return scenario;
     }
 
+    /**
+     * Gateway da identidade, criado se ainda não existe (SwarmService, para
+     * ligar o robô ao gateway que o ouviu). Passa pela mesma fila dos eventos
+     * da borda: o robot:snapshot chega junto do connect e os dois criariam o
+     * mesmo gateway.
+     */
+    async resolve(identity: EdgeGatewayIdentity): Promise<GatewayModel> {
+        return await this.serial(() => this.findOrCreate(identity));
+    }
+
     /** Cenário (mapa) do gateway; 404 sem gateway ou se a borda ainda não mandou área. */
     async getScenario(gatewayId: string): Promise<ScenarioModel> {
         await this.ensureExists(gatewayId);
@@ -95,14 +105,21 @@ export class GatewayService extends BaseService<GatewayModel> implements OnModul
         return await this.gatewayRepository.insert({ ...identity, name: GatewayService.label(identity), connected: false });
     }
 
+    // Roda na fila e devolve o resultado; um erro não trava a fila.
+    private serial<T>(task: () => Promise<T>): Promise<T> {
+        const run = this.queue.then(task);
+        this.queue = run.catch(() => undefined);
+        return run;
+    }
+
     private enqueue(task: () => Promise<unknown>): void {
-        this.queue = this.queue.then(task).catch((error) =>
+        this.serial(task).catch((error) =>
             console.error("[GATEWAY] erro ao tratar evento da borda:", error.message ?? error),
         );
     }
 
     // "lab-borda · mari · 1200"
-    private static label({ edgeId, mode, networkId }: EdgeGatewayIdentity): string {
+    static label({ edgeId, mode, networkId }: EdgeGatewayIdentity): string {
         return `${edgeId} · ${mode} · ${networkId}`;
     }
 
