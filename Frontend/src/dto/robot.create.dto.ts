@@ -22,7 +22,6 @@ export const robotCreateRequestSchema = z.object({
     .min(1, 'O nome não pode ser vazio'),
   application: enumValueSchema(RobotApplication, 'Aplicação inválida').optional(),
   mode: enumValueSchema(RobotControlMode, 'mode deve ser 0 (Manual), 1 (Auto) ou 2 (SemiAuto)').optional(),
-  swarmId: z.string().max(8, 'O swarmId deve ter no máximo 8 caracteres').optional(),
   waypointsThreshold: z
     .number()
     .int('waypointsThreshold deve ser um número inteiro')
