@@ -137,16 +137,16 @@ CREATE TABLE scenario (
 
     -- Mapa de um gateway: um cenário por gateway, criado e atualizado pela
     -- borda (arena:snapshot). O usuário edita nome, descrição e obstáculos.
-    gateway_id UUID NULL,
+    gateway_id UUID NOT NULL,
     -- Área em mm no referencial em que os robôs reportam a posição (Y pra
     -- baixo, origem no canto superior-esquerdo); size_x/size_y = largura/altura.
     -- lh2 = calibração LH2 da borda; config = ARENA_* da borda (sem LH2).
-    area_source VARCHAR(8) NULL CHECK (area_source IN ('lh2', 'config')),
+    area_source VARCHAR(8) NOT NULL CHECK (area_source IN ('lh2', 'config')),
     -- area = área real da calibração; pydotbot = 5 × o retângulo a partir de
     -- (0, 0); config = ARENA_* a partir de (0, 0).
-    area_layout VARCHAR(10) NULL CHECK (area_layout IN ('area', 'pydotbot', 'config')),
-    area_x INT NULL,
-    area_y INT NULL,
+    area_layout VARCHAR(10) NOT NULL CHECK (area_layout IN ('area', 'pydotbot', 'config')),
+    area_x INT NOT NULL,
+    area_y INT NOT NULL,
     -- Retângulo das 4 marcas de calibração no chão, canais, created_at e TOML
     -- da calibração (só lh2).
     calibration_x INT NULL,
@@ -161,9 +161,13 @@ CREATE TABLE scenario (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP NULL,
 
-    CONSTRAINT scenario_gateway UNIQUE (gateway_id),
     FOREIGN KEY (gateway_id) REFERENCES gateways(uuid)
 );
+
+-- Um cenário vivo por gateway. Parcial (só os não apagados) porque o delete é
+-- soft (paranoid): com UNIQUE simples, o cenário apagado continuaria
+-- ocupando a vaga e a borda não conseguiria criar o novo.
+CREATE UNIQUE INDEX scenario_gateway ON scenario (gateway_id) WHERE deleted_at IS NULL;
 
 CREATE TABLE obstacle (
     

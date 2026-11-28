@@ -129,7 +129,7 @@ describe("EdgeGateway.identityOf (handshake do /edge)", () => {
             .toEqual({ edgeId: "lab-borda", mode: GatewayMode.Mari, networkId: "12AB" });
     });
 
-    it("borda antiga (sem mode/networkId) ou valores inválidos: sem identidade", () => {
+    it("sem mode/networkId ou com valores inválidos: sem identidade (handshake recusado)", () => {
         expect(EdgeGateway.identityOf({ token: "t" }, "lab-borda")).toBeNull();
         expect(EdgeGateway.identityOf({ mode: "wifi", networkId: "1200" }, "lab-borda")).toBeNull();
         expect(EdgeGateway.identityOf({ mode: "mqtt", networkId: "12000" }, "lab-borda")).toBeNull();

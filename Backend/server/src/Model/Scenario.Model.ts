@@ -9,7 +9,6 @@ import { GatewayModel } from "./Gateway.Model";
  * atualizado pela borda (arena:snapshot, ver GatewayService): a área vem dela;
  * o usuário edita nome, descrição e obstáculos. mm no referencial em que os
  * robôs reportam a posição (Y pra baixo, origem no canto superior-esquerdo).
- * Cenários antigos, de antes disso, ficam com gatewayId e área nulos.
  */
 @Table({ tableName: "scenario", underscored: true, paranoid: true })
 export class ScenarioModel extends BaseModel<ScenarioModel> {
@@ -32,26 +31,26 @@ export class ScenarioModel extends BaseModel<ScenarioModel> {
     obstacles: ObstacleModel[];
 
     @ForeignKey(() => GatewayModel)
-    @Column({ type: DataType.UUID, allowNull: true })
-    gatewayId: string | null;
+    @Column({ type: DataType.UUID, allowNull: false })
+    gatewayId: string;
 
     @BelongsTo(() => GatewayModel)
     gateway: GatewayModel;
 
     /** lh2 = calibração LH2 da borda; config = ARENA_* da borda (sem LH2). */
-    @Column({ type: DataType.STRING(8), allowNull: true })
-    areaSource: "lh2" | "config" | null;
+    @Column({ type: DataType.STRING(8), allowNull: false })
+    areaSource: "lh2" | "config";
 
     /** area = área real da calibração; pydotbot = 5 × o retângulo a partir de (0, 0); config = ARENA_*. */
-    @Column({ type: DataType.STRING(10), allowNull: true })
-    areaLayout: "area" | "pydotbot" | "config" | null;
+    @Column({ type: DataType.STRING(10), allowNull: false })
+    areaLayout: "area" | "pydotbot" | "config";
 
     /** Canto superior-esquerdo da área no referencial (mm). */
-    @Column({ type: DataType.INTEGER, allowNull: true })
-    areaX: number | null;
+    @Column({ type: DataType.INTEGER, allowNull: false })
+    areaX: number;
 
-    @Column({ type: DataType.INTEGER, allowNull: true })
-    areaY: number | null;
+    @Column({ type: DataType.INTEGER, allowNull: false })
+    areaY: number;
 
     /** Retângulo das 4 marcas de calibração no chão (só lh2). */
     @Column({ type: DataType.INTEGER, allowNull: true })

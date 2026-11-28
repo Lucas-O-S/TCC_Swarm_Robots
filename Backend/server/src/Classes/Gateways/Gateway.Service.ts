@@ -108,7 +108,8 @@ export class GatewayService extends BaseService<GatewayModel> implements OnModul
     // Área da borda → campos do cenário (mm inteiros). null = área desconhecida.
     private static fieldsOf(view: EdgeArenaView): ScenarioAreaFields | null {
         const area = view?.area;
-        if (!view?.source || !view.layout || !area || !(area.width > 0) || !(area.height > 0)) return null;
+        if (!view?.source || !view.layout || !area || !(area.width > 0) || !(area.height > 0)
+            || !Number.isFinite(area.x) || !Number.isFinite(area.y)) return null;
 
         const calibration = view.calibration;
         return {
@@ -116,8 +117,8 @@ export class GatewayService extends BaseService<GatewayModel> implements OnModul
             sizeY: round(area.height)!,
             areaSource: view.source,
             areaLayout: view.layout,
-            areaX: round(area.x),
-            areaY: round(area.y),
+            areaX: round(area.x)!,
+            areaY: round(area.y)!,
             calibrationX: round(calibration?.x),
             calibrationY: round(calibration?.y),
             calibrationWidth: round(calibration?.width),

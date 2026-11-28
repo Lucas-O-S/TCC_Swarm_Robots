@@ -8,12 +8,11 @@ import { EdgeGatewayIdentity } from "./Edge.Types";
 /**
  * Porta de entrada da borda na API: a borda conecta aqui como cliente
  * socket.io, no namespace /edge, com `auth: { token, edgeId, mode, networkId }`
- * no handshake (mode + networkId = identidade do gateway; borda antiga sem
- * eles ainda conecta, só não ganha gateway no back).
+ * no handshake (edgeId + mode + networkId = identidade do gateway).
  *
  * Regras (no middleware, antes de aceitar a conexão):
  *  - token tem que bater com o EDGE_TOKEN (vazio = sem checagem, dev);
- *  - edgeId é obrigatório (identifica a borda no log);
+ *  - edgeId, mode e networkId são obrigatórios (identidade do gateway);
  *  - uma borda por vez. Mesmo edgeId substitui a conexão antiga (reconexão
  *    antes do ping timeout derrubar a velha); edgeId diferente é recusado.
  */
@@ -45,6 +44,12 @@ export class EdgeGateway implements OnGatewayInit, OnGatewayDisconnect {
                 return next(new Error("edgeId obrigatório"));
             }
 
+            const identity = EdgeGateway.identityOf(socket.handshake.auth, edgeId);
+            if (!identity) {
+                console.warn(`[EDGE] borda recusada: ${edgeId} sem mode/networkId válidos (ip=${ip})`);
+                return next(new Error("mode e networkId obrigatórios"));
+            }
+
             if (this.edge?.connected) {
                 if (this.edge.data.edgeId !== edgeId) {
                     console.warn(`[EDGE] borda recusada: ${edgeId} (ip=${ip}) - ${this.edge.data.edgeId} já está conectada`);
@@ -60,10 +65,7 @@ export class EdgeGateway implements OnGatewayInit, OnGatewayDisconnect {
             
             socket.data.ip = ip;
 
-            socket.data.identity = EdgeGateway.identityOf(socket.handshake.auth, edgeId);
-            
-            if (!socket.data.identity)
-                console.warn(`[EDGE] ${edgeId} não mandou mode/networkId válidos (borda antiga?) - sem gateway no back`);
+            socket.data.identity = identity;
 
             this.edge = socket;
 
@@ -82,7 +84,7 @@ export class EdgeGateway implements OnGatewayInit, OnGatewayDisconnect {
         console.warn(`[EDGE] borda desconectada: edgeId=${socket.data.edgeId}, ip=${socket.data.ip}`);
     }
 
-    /** Identidade do gateway no handshake; null se mode/networkId faltam ou são inválidos. */
+    /** Identidade do gateway no handshake; null (= recusada) se mode/networkId faltam ou são inválidos. */
     static identityOf(auth: any, edgeId: string): EdgeGatewayIdentity | null {
         
         const mode = auth?.mode;

@@ -129,9 +129,8 @@ NEGÓCIO do nosso sistema ficou em `Backend/server`.
   `scenario.gateway_id` único; colunas `area_*`/`calibration_*`; size_x/size_y
   = largura/altura em mm). Só a borda cria cenário (não há POST /scenarios);
   o usuário edita nome, descrição e obstáculos. O front lê `GET /gateways`,
-  `GET /gateways/:uuid/scenario` e recebe `scenario:updated`. Borda antiga sem
-  mode/networkId conecta normal, só não ganha gateway. Bancos antigos:
-  `database/sql/migrate_gateways.sql`.
+  `GET /gateways/:uuid/scenario` e recebe `scenario:updated`. Borda sem
+  mode/networkId no handshake é recusada.
 
 **O que mudou na API**:
 - `RobotService.dispatch` → `EdgeClient.sendCommand` (era codec +

@@ -36,7 +36,7 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
 
     private readonly arenaListeners: ((identity: EdgeGatewayIdentity, arena: EdgeArenaView) => void)[] = [];
 
-    // Gateway da borda alcançada pelo EDGE_URL (modo antigo), lido no GET /v1/gateway.
+    // Gateway da borda alcançada pelo EDGE_URL, lido no GET /v1/gateway.
     private urlIdentity: EdgeGatewayIdentity | null = null;
 
     // Evita repetir o aviso de "borda fora" a cada tentativa de reconexão.
@@ -62,7 +62,7 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
                 console.error("[EDGE] erro ao sincronizar com a borda:", error.message ?? error),
             );
             this.resyncGateway().catch((error) =>
-                console.warn("[EDGE] borda sem gateway/arena (versão antiga?):", error.message ?? error),
+                console.warn("[EDGE] não consegui ler gateway/arena da borda:", error.message ?? error),
             );
         });
 
@@ -87,13 +87,11 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
 
     /** Borda que acabou de entrar no /edge: mesmos eventos + o snapshot inicial. */
     private attach(socket: EdgeSocket): void {
-        // Identidade do handshake (EdgeGateway); null = borda antiga, sem gateway.
-        const identity: EdgeGatewayIdentity | null = socket.data.identity ?? null;
-        if (identity) {
-            this.publishGatewayUp(identity);
-            socket.on(EdgeSocketEvents.ArenaSnapshot, (arena: EdgeArenaView) => this.publishArena(identity, arena));
-            socket.on("disconnect", () => this.publishGatewayDown(identity));
-        }
+        // Identidade do handshake (o EdgeGateway recusa borda sem ela).
+        const identity: EdgeGatewayIdentity = socket.data.identity;
+        this.publishGatewayUp(identity);
+        socket.on(EdgeSocketEvents.ArenaSnapshot, (arena: EdgeArenaView) => this.publishArena(identity, arena));
+        socket.on("disconnect", () => this.publishGatewayDown(identity));
 
         socket.on(EdgeSocketEvents.RobotSnapshot, (event: EdgeRobotSnapshotEvent) => {
             if (!Array.isArray(event?.robots)) return;
@@ -113,7 +111,7 @@ export class EdgeClient implements OnModuleInit, OnModuleDestroy {
         this.applySnapshot(await this.getRobots());
     }
 
-    // Modo antigo (EDGE_URL): sem handshake, a identidade e a área vêm pelo REST.
+    // Modo EDGE_URL: sem handshake, a identidade e a área vêm pelo REST.
     private async resyncGateway(): Promise<void> {
         const identity = await this.request<EdgeGatewayIdentity>("GET", "/v1/gateway");
         this.urlIdentity = identity;
