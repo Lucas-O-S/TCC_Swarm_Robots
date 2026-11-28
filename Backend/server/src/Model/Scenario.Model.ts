@@ -1,4 +1,4 @@
-import { BelongsTo, Column, DataType, ForeignKey, HasMany, Table } from "sequelize-typescript";
+import { BelongsTo, Column, DataType, Default, ForeignKey, HasMany, Table } from "sequelize-typescript";
 import { BaseModel } from "./Base.Model";
 import { ObstacleModel } from "./Obstacle.Model";
 import { GatewayModel } from "./Gateway.Model";
@@ -75,4 +75,13 @@ export class ScenarioModel extends BaseModel<ScenarioModel> {
     /** TOML de onde a calibração saiu, na máquina da borda (só lh2). */
     @Column({ type: DataType.STRING(1024), allowNull: true })
     calibrationFile: string | null;
+
+    /**
+     * A área mudou de tamanho ou de lugar depois que os obstáculos foram
+     * desenhados (recalibrou noutra sala?): o front avisa até o usuário
+     * salvar os obstáculos de novo. Só a borda liga; o PUT com `obstacles` desliga.
+     */
+    @Default(false)
+    @Column({ type: DataType.BOOLEAN, allowNull: false })
+    needsReview: boolean;
 }

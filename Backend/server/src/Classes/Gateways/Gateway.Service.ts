@@ -76,7 +76,8 @@ export class GatewayService extends BaseService<GatewayModel> implements OnModul
 
         console.log(
             `[GATEWAY] ${GatewayService.label(identity)} área: ${fields.sizeX} × ${fields.sizeY} mm ` +
-            `em (${fields.areaX}, ${fields.areaY}) (${fields.areaLayout})`
+            `em (${fields.areaX}, ${fields.areaY}) (${fields.areaLayout})` +
+            (scenario.needsReview ? " - área mudou, obstáculos para revisar" : "")
         );
         this.events.emit(EventsCommands.scenarioUpdated, { scenario });
         return scenario;

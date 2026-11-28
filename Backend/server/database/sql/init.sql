@@ -156,6 +156,10 @@ CREATE TABLE scenario (
     calibration_channels INT[] NULL,
     calibration_version VARCHAR(32) NULL,
     calibration_file VARCHAR(1024) NULL,
+    -- A área mudou de tamanho ou de lugar (recalibrou noutra sala?) depois que
+    -- os obstáculos foram desenhados: o front avisa até o usuário salvar os
+    -- obstáculos de novo (PUT com `obstacles`).
+    needs_review BOOLEAN NOT NULL DEFAULT FALSE,
 
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

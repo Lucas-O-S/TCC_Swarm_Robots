@@ -129,7 +129,10 @@ NEGÓCIO do nosso sistema ficou em `Backend/server`.
   `scenario.gateway_id` único; colunas `area_*`/`calibration_*`; size_x/size_y
   = largura/altura em mm). Só a borda cria cenário (não há POST /scenarios);
   o usuário edita nome, descrição e obstáculos. O front lê `GET /gateways`,
-  `GET /gateways/:uuid/scenario` e recebe `scenario:updated`. Borda sem
+  `GET /gateways/:uuid/scenario` e recebe `scenario:updated`. Se a área muda
+  de tamanho ou de lugar (recalibrou noutra sala?), o cenário fica com
+  `needs_review = true` (obstáculos desenhados para a área antiga) até um PUT
+  com `obstacles`; mudança só da calibração não liga o aviso. Borda sem
   mode/networkId no handshake é recusada.
 
 **O que mudou na API**:
