@@ -18,7 +18,7 @@ export class ArenaController {
         return this.arena.identity();
     }
 
-    /** Área do gateway (ArenaView): calibração LH2 no modo mari, ARENA_* nos outros. */
+    /** Área do gateway (ArenaView): calibração LH2 no modo mari, arena do RobotSwarmSimulator no mqtt. */
     @Get('arena')
     view() {
         return this.arena.view();

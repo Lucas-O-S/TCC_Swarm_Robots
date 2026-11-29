@@ -3,7 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { ArenaService } from "../Classes/Arena/Arena.Service";
 import { MariGatewayAdapter } from "../adapter/Mari/MariGateway.Adapter";
-import { arenaConfig } from "../config/arena.config";
+import { MqttGatewayAdapter } from "../adapter/Mqtt/MqttGateway.Adapter";
 import { edgeConfig } from "../config/edge.config";
 import { gatewayIdentity } from "../config/gateway.config";
 import { lh2Config } from "../config/lh2.config";
@@ -32,7 +32,7 @@ const setup = (gateway: any) => {
 describe("Arena e identidade do gateway", () => {
 
     let dir: string;
-    const original = { dir: lh2Config.calibrationDir, net: mariConfig.networkId, edgeId: edgeConfig.edgeId, ...arenaConfig };
+    const original = { dir: lh2Config.calibrationDir, net: mariConfig.networkId, edgeId: edgeConfig.edgeId };
 
     beforeEach(() => {
         dir = mkdtempSync(join(tmpdir(), "arena-"));
@@ -45,8 +45,6 @@ describe("Arena e identidade do gateway", () => {
         lh2Config.calibrationDir = original.dir;
         mariConfig.networkId = original.net;
         edgeConfig.edgeId = original.edgeId;
-        arenaConfig.widthMm = original.widthMm;
-        arenaConfig.heightMm = original.heightMm;
         rmSync(dir, { recursive: true, force: true });
     });
 
@@ -92,15 +90,49 @@ describe("Arena e identidade do gateway", () => {
         expect(setup(mariWith(null)).service.view()).toMatchObject({ source: null, layout: null, area: null });
     });
 
-    it("sem LH2 (mqtt/simulator): ARENA_* a partir de (0, 0), ou desconhecida", () => {
-        const other = { send: () => {}, onFrameReceived: () => {} };
+    // Adapter MQTT sem conectar no broker: a mensagem do tópico de arena entra direto.
+    const arenaMessage = (adapter: MqttGatewayAdapter, raw: string) => (adapter as any).onArenaMessage(raw);
 
-        arenaConfig.widthMm = 2000;
-        arenaConfig.heightMm = 1500;
-        expect(setup(other).service.view()).toMatchObject({ source: "config", layout: "config", area: { x: 0, y: 0, width: 2000, height: 1500 }, calibration: null });
+    it("mqtt: área = arena que o simulador publicou, a partir de (0, 0); sem mensagem, desconhecida", () => {
+        const adapter = new MqttGatewayAdapter();
+        const { service } = setup(adapter);
+        expect(service.view()).toMatchObject({ source: null, layout: null, area: null });
 
-        arenaConfig.widthMm = null;
-        expect(setup(other).service.view()).toMatchObject({ source: null, area: null });
+        arenaMessage(adapter, JSON.stringify({ width_mm: 2000, height_mm: 1500 }));
+        expect(service.view()).toMatchObject({
+            source: "simulator",
+            layout: "simulator",
+            area: { x: 0, y: 0, width: 2000, height: 1500 },
+            calibration: null,
+        });
+    });
+
+    it("mqtt: mensagem de arena inválida é ignorada (fica a última boa)", () => {
+        const adapter = new MqttGatewayAdapter();
+        jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        arenaMessage(adapter, JSON.stringify({ width_mm: 2000, height_mm: 2000 }));
+        arenaMessage(adapter, "não é json");
+        arenaMessage(adapter, JSON.stringify({ width_mm: -5, height_mm: 2000 }));
+        arenaMessage(adapter, JSON.stringify({ largura: 3000 }));
+        expect(adapter.simulatorArena()).toEqual({ width: 2000, height: 2000 });
+    });
+
+    it("mqtt: arena nova do simulador vai pro back e pro front; a mesma de novo não", () => {
+        const adapter = new MqttGatewayAdapter();
+        jest.spyOn(console, "log").mockImplementation(() => undefined);
+        const { ws } = setup(adapter);
+
+        arenaMessage(adapter, JSON.stringify({ width_mm: 2000, height_mm: 2000 }));
+        arenaMessage(adapter, JSON.stringify({ width_mm: 2000, height_mm: 2000 })); // reconexão: retida de novo
+        arenaMessage(adapter, JSON.stringify({ width_mm: 3000, height_mm: 2000 }));
+
+        expect(ws.emitArena).toHaveBeenCalledTimes(2);
+        expect(ws.emitArena.mock.calls[1][0]).toMatchObject({ source: "simulator", area: { width: 3000, height: 2000 } });
+    });
+
+    it("modo simulator (stub interno): sem mapa", () => {
+        const stub = { send: () => {}, onFrameReceived: () => {} };
+        expect(setup(stub).service.view()).toMatchObject({ source: null, area: null });
     });
 
     it("publica no arena:snapshot a cada conexão do uplink e quando a calibração muda", () => {

@@ -2,7 +2,7 @@ import { Inject, Injectable, OnModuleInit } from "@nestjs/common";
 import { GATEWAY_ADAPTER } from "src/adapter/GatewayAdapter.interface";
 import type { GatewayAdapter } from "src/adapter/GatewayAdapter.interface";
 import { MariGatewayAdapter } from "src/adapter/Mari/MariGateway.Adapter";
-import { arenaConfig } from "src/config/arena.config";
+import { MqttGatewayAdapter } from "src/adapter/Mqtt/MqttGateway.Adapter";
 import { gatewayIdentity, GatewayIdentity } from "src/config/gateway.config";
 import { LH2_ARENA_FACTOR } from "src/Constants/Lh2.Constants";
 import { EdgeSocketEvents } from "src/Enums/EdgeSocketEvents.enum";
@@ -13,8 +13,10 @@ import { ArenaView } from "./Arena.Types";
 
 /**
  * A área do gateway, derivada de quem define as coordenadas: no modo mari, a
- * calibração LH2 carregada; nos outros, ARENA_* do .env. Publica no
- * arena:snapshot a cada (re)conexão do uplink e quando a calibração muda.
+ * calibração LH2 carregada; no mqtt, o tamanho de mapa que o
+ * RobotSwarmSimulator publica. O modo simulator (stub interno, sem robô com
+ * posição) não tem mapa. Publica no arena:snapshot a cada (re)conexão do
+ * uplink e quando a calibração ou a arena do simulador muda.
  */
 @Injectable()
 export class ArenaService implements OnModuleInit {
@@ -30,6 +32,9 @@ export class ArenaService implements OnModuleInit {
 
         if (this.gateway instanceof MariGatewayAdapter)
             this.gateway.onLh2CalibrationChange(() => this.ws.emitArena(this.view()));
+
+        if (this.gateway instanceof MqttGatewayAdapter)
+            this.gateway.onArenaChange(() => this.ws.emitArena(this.view()));
     }
 
     identity(): GatewayIdentity {
@@ -42,15 +47,15 @@ export class ArenaService implements OnModuleInit {
         if (this.gateway instanceof MariGatewayAdapter)
             return ArenaService.fromCalibration(gateway, this.gateway.lh2Calibration());
 
-        const { widthMm, heightMm } = arenaConfig;
-        if (widthMm === null || heightMm === null)
+        const arena = this.gateway instanceof MqttGatewayAdapter ? this.gateway.simulatorArena() : null;
+        if (!arena)
             return ArenaService.unknown(gateway);
 
         return {
             ...ArenaService.unknown(gateway),
-            source: "config",
-            layout: "config",
-            area: { x: 0, y: 0, width: widthMm, height: heightMm },
+            source: "simulator",
+            layout: "simulator",
+            area: { x: 0, y: 0, width: arena.width, height: arena.height },
         };
     }
 

@@ -66,8 +66,8 @@ robô do Auto. Nos simuladores a lista vazia também para o robô.
   | Campo | O que é |
   | --- | --- |
   | `gateway` | o mesmo do `GET /v1/gateway` |
-  | `source` | `lh2` (calibração carregada, modo mari), `config` (`ARENA_WIDTH_MM`/`ARENA_HEIGHT_MM`, modos mqtt/simulator) ou `null` (desconhecida: mari sem calibração, ou `ARENA_*` vazio) |
-  | `layout` | `area` (área real informada na calibração, começando em (1000, 1000)), `pydotbot` (calibração sem área: arena de 5 × o retângulo a partir de (0, 0)) ou `config` (a partir de (0, 0)) |
+  | `source` | `lh2` (calibração carregada, modo mari), `simulator` (tamanho de mapa que o RobotSwarmSimulator publica, retido em `/mari/{NETID}/arena`, modo mqtt) ou `null` (desconhecida: mari sem calibração, mqtt sem mensagem do simulador, ou o modo `simulator` interno, que não tem mapa) |
+  | `layout` | `area` (área real informada na calibração, começando em (1000, 1000)), `pydotbot` (calibração sem área: arena de 5 × o retângulo a partir de (0, 0)) ou `simulator` (arena do simulador a partir de (0, 0)) |
   | `area` | `{ x, y, width, height }` em mm |
   | `calibration` | retângulo das 4 marcas de calibração `{ x, y, width, height }` (só `lh2`) |
   | `channels`, `version`, `file` | canais calibrados, `created_at` e TOML da calibração (só `lh2`) |
@@ -238,7 +238,7 @@ server/src/
     Uplink/         socket.io-client até o back (BACKEND_URL, EDGE_ID, reconexão)
     Bridge/         liga o uplink ao Swarm (snapshot) e ao Commands (robot:command validado)
     Lh2/            calibração LH2: GET/push, captura (session), correção (correct)
-    Arena/          GET /v1/gateway, GET /v1/arena, arena:snapshot (área a partir da calibração ou ARENA_*)
+    Arena/          GET /v1/gateway, GET /v1/arena, arena:snapshot (área a partir da calibração ou da arena do simulador)
   Websockets/       socket.io: robot:states / robot:status / robot:joined / arena:snapshot (+ cópia pelo uplink)
   Tests/            HDLC byte a byte contra o marilib (npm test)
 ```

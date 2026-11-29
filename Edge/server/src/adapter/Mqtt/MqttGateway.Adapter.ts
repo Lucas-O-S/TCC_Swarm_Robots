@@ -15,6 +15,13 @@ import { MARI_TYPE_DATA, MARI_VERSION } from "src/Constants/Mari.Constants";
 // NETID = network_id em 4 hex MAIÚSCULOS (MariProtocol.networkIdHex).
 const toEdgeTopic = (n: number) => `/mari/${MariProtocol.networkIdHex(n)}/to_edge`;   // comandos  (backend -> sim)
 const toCloudTopic = (n: number) => `/mari/${MariProtocol.networkIdHex(n)}/to_cloud`; // telemetria (sim -> backend)
+const arenaTopic = (n: number) => `/mari/${MariProtocol.networkIdHex(n)}/arena`;      // tamanho do mapa (sim -> borda, retido)
+
+/** Tamanho do mapa do simulador, em mm (área a partir de (0, 0)). */
+export interface SimulatorArena {
+    width: number;
+    height: number;
+}
 
 /**
  * Adapter MQTT: conecta a API ao RobotSwarmSimulator (gateway + frota simulada,
@@ -22,7 +29,9 @@ const toCloudTopic = (n: number) => `/mari/${MariProtocol.networkIdHex(n)}/to_cl
  * transporte trocado - em vez de HDLC sobre serial, publica/assina o mesmo
  * `[1B EdgeEvent] + Mari frame` em base64 sobre MQTT. O backend é o lado CLOUD:
  * publica comandos em to_edge, assina telemetria em to_cloud (o simulador faz
- * o inverso). Ver AGENTS.md, "Conexão com o RobotSwarmSimulator".
+ * o inverso). Ver AGENTS.md, "Conexão com o RobotSwarmSimulator". Também
+ * assina o tamanho do mapa que o simulador publica (retido em
+ * /mari/{NETID}/arena): é a área do mapa do gateway no modo de simulação.
  */
 @Injectable()
 export class MqttGatewayAdapter implements GatewayAdapter, OnModuleInit, OnModuleDestroy {
@@ -35,15 +44,25 @@ export class MqttGatewayAdapter implements GatewayAdapter, OnModuleInit, OnModul
 
     private readonly toCloud = toCloudTopic(mqttConfig.networkId);
 
+    private readonly arenaTopic = arenaTopic(mqttConfig.networkId);
+
+    // Último tamanho de mapa que o simulador publicou (null = nenhum ainda).
+    private arena: SimulatorArena | null = null;
+
+    private readonly arenaListeners: (() => void)[] = [];
+
     onModuleInit(): void {
         this.client = connect(mqttConfig.url, { protocolVersion: mqttConfig.protocolVersion });
 
         this.client.on("connect", () => {
-            console.log(`[MQTT] conectado em ${mqttConfig.url} - assinando ${this.toCloud}`);
+            console.log(`[MQTT] conectado em ${mqttConfig.url} - assinando ${this.toCloud} e ${this.arenaTopic}`);
             this.client!.subscribe(this.toCloud, { qos: 0 });
+            // Retido: chega a última arena mesmo se o simulador subiu antes da borda.
+            this.client!.subscribe(this.arenaTopic, { qos: 1 });
         });
 
         this.client.on("message", (topic, payload) => {
+            if (topic === this.arenaTopic) return this.onArenaMessage(payload.toString());
             if (topic !== this.toCloud) return;
             this.onCloudMessage(payload.toString());
         });
@@ -81,6 +100,43 @@ export class MqttGatewayAdapter implements GatewayAdapter, OnModuleInit, OnModul
 
     onFrameReceived(callback: (frame: Buffer) => void): void {
         this.frameCallback = callback;
+    }
+
+    /**
+     * Tamanho do mapa que o RobotSwarmSimulator publicou (null = ainda nada).
+     * No modo de simulação é ele que faz o papel da calibração LH2: a área do
+     * mapa do gateway sai daqui (ArenaService).
+     */
+    simulatorArena(): SimulatorArena | null {
+        return this.arena;
+    }
+
+    /** Avisa quando o simulador publica um tamanho de mapa diferente. */
+    onArenaChange(callback: () => void): void {
+        this.arenaListeners.push(callback);
+    }
+
+    // JSON `{ width_mm, height_mm }` do simulador. Mensagem inválida é ignorada
+    // (fica a última boa); a mesma arena de novo (reconexão) não avisa ninguém.
+    private onArenaMessage(raw: string): void {
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(raw);
+        } catch {
+            console.warn(`[MQTT] arena do simulador fora do formato (JSON inválido): ${raw}`);
+            return;
+        }
+        const width = Number((parsed as any)?.width_mm);
+        const height = Number((parsed as any)?.height_mm);
+        if (!(Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0)) {
+            console.warn(`[MQTT] arena do simulador fora do formato (esperado { width_mm, height_mm } > 0): ${raw}`);
+            return;
+        }
+        if (this.arena?.width === width && this.arena?.height === height) return;
+
+        this.arena = { width, height };
+        console.log(`[MQTT] arena do simulador: ${width} × ${height} mm`);
+        for (const listener of this.arenaListeners) listener();
     }
 
     // to_cloud -> base64([EdgeEvent] + Mari frame). Só NODE_DATA de app DotBot vira
