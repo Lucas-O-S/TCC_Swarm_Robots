@@ -7,7 +7,7 @@ import { normalizeAddress } from "src/Helpers/Address";
 
 /**
  * Campos aceitos ao registrar um robô via API. Campos calculados/geridos
- * pelo backend (lastSync) não entram aqui.
+ * pelo backend (lastSync, gatewayId) não entram aqui.
  */
 export class RobotCreateDto {
 
@@ -47,16 +47,6 @@ export class RobotCreateDto {
     @IsOptional()
     @IsEnum(RobotControlMode, { message: "mode deve ser 0 (Manual), 1 (Auto) ou 2 (SemiAuto)" })
     mode?: RobotControlMode;
-
-    @ApiProperty({
-        description: "Id do enxame/rede (network_id em hex)",
-        example: "0000",
-        required: false,
-    })
-    @IsOptional()
-    @IsString({ message: "O swarmId deve ser uma string" })
-    @MaxLength(8, { message: "O swarmId deve ter no máximo 8 caracteres" })
-    swarmId?: string;
 
     @ApiProperty({
         description: "Distância mínima (mm) para considerar que chegou num waypoint",

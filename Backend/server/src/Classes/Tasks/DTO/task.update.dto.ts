@@ -1,5 +1,9 @@
-import { PartialType } from "@nestjs/swagger";
+import { OmitType, PartialType } from "@nestjs/swagger";
 import { TaskCreateDto } from "./task.create.dto";
 
-/** Mesmos campos do TaskCreateDto, todos opcionais (PUT parcial). */
-export class TaskUpdateDto extends PartialType(TaskCreateDto) {}
+/**
+ * Campos do TaskCreateDto, todos opcionais (PUT parcial), menos o gatewayId:
+ * os pontos são do referencial do gateway, então a task não troca de mapa.
+ * `waypoints`, se vier, substitui o trajeto inteiro.
+ */
+export class TaskUpdateDto extends PartialType(OmitType(TaskCreateDto, ["gatewayId"] as const)) {}

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { BaseService } from 'src/Classes/Base/Base.Service';
 import { RobotModel } from 'src/Model/Robot.Model';
 import { RobotRepository } from './Robot.Repository';
@@ -7,6 +7,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RobotControlMode } from 'src/Enums/RobotControlMode.enum';
 import { EventsCommands } from 'src/Enums/Events.Enum';
 import { EdgeClient } from 'src/Classes/Edge/Edge.Client';
+import { AreaPoint, ScenarioService } from 'src/Classes/Scenario/Scenario.Service';
 
 /**
  * CRUD básico (create/getOne/getAll/update/remove) vem do BaseService; aqui
@@ -21,6 +22,7 @@ export class RobotService extends BaseService<RobotModel> {
         private readonly robotRepository: RobotRepository,
         private readonly edge: EdgeClient,
         private readonly events: EventEmitter2,
+        private readonly scenarios: ScenarioService,
     ) {
         super(robotRepository);
     }
@@ -50,10 +52,13 @@ export class RobotService extends BaseService<RobotModel> {
     /**
      * Fluxo comum de todo comando: confere se o robô existe, envia (via
      * dispatch) e devolve um recibo. As rotas do Controller só informam o
-     * comando.
+     * comando. Waypoints passam antes pela área do mapa do gateway do robô.
      */
     async sendCommand(address: string, command: Command, payload: any) {
         const robot = await this.requireByAddress(address);
+        if (command === Command.Waypoints) {
+            await this.checkWaypointsArea(robot, payload?.waypoints ?? []);
+        }
         await this.dispatch(robot.address, command, payload);
         return { address: robot.address, command, payload };
     }
@@ -85,6 +90,20 @@ export class RobotService extends BaseService<RobotModel> {
      */
     async stop(robot: RobotModel): Promise<void> {
         await this.dispatch(robot.address, Command.ControlMode, { mode: RobotService.wireModeOf(robot.mode) });
+    }
+
+    /**
+     * Waypoint fora da área do mapa do gateway do robô: 400. Robô sem gateway
+     * ou gateway sem área: não há com o que comparar, segue sem conferir.
+     */
+    private async checkWaypointsArea(robot: RobotModel, waypoints: AreaPoint[]): Promise<void> {
+        if (!robot.gatewayId) return;
+
+        const scenario = await this.scenarios.findByGateway(robot.gatewayId);
+        if (!scenario) return;
+
+        const problem = ScenarioService.pointOutside(scenario, waypoints);
+        if (problem) throw new BadRequestException(problem);
     }
 
     async getFreeRobots(): Promise<RobotModel[] | null> {

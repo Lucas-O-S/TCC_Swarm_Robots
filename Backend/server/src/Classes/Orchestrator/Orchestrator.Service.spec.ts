@@ -4,6 +4,7 @@ import { OrchestratorService } from './Orchestrator.Service';
 import { TaskService } from 'src/Classes/Tasks/Task.Service';
 import { RobotService } from 'src/Classes/Robots/Robot.Service';
 import { SwarmService } from 'src/Classes/Swarm/Swarm.Service';
+import { ScenarioService } from 'src/Classes/Scenario/Scenario.Service';
 import { Command } from 'src/Enums/Command.enum';
 import { RobotControlMode } from 'src/Enums/RobotControlMode.enum';
 import { RobotStatus } from 'src/Enums/RobotStatus.enum';
@@ -34,22 +35,29 @@ describe('OrchestratorService', () => {
         batteryVolts: jest.fn(),
         taskBlockReason: jest.fn(),
     };
+    const scenarioService = {
+        findByGateway: jest.fn(),
+    };
+
+    // Mapa do gateway gw-1: área de 0 a 5000 mm, cobre os pontos de task().
+    const mapa = (dados: object = {}) => ({ uuid: 'sc-1', gatewayId: 'gw-1', areaX: 0, areaY: 0, sizeX: 5000, sizeY: 5000, ...dados });
 
     const robo = (dados: object = {}) => ({
         uuid: 'robo-1', address: 'AA01', name: 'Robô 1', mode: RobotControlMode.Auto,
-        taskId: null, waypointsThreshold: 100, ...dados,
+        taskId: null, waypointsThreshold: 100, gatewayId: 'gw-1', ...dados,
     });
     const task = (pontos: number, dados: object = {}) => ({
-        uuid: 'task-1', name: 'Task 1', status: TaskStatus.Pending,
+        uuid: 'task-1', name: 'Task 1', status: TaskStatus.Pending, gatewayId: 'gw-1',
         waypoints: Array.from({ length: pontos }, (_, i) => ({ orderIndex: pontos - 1 - i, x: i, y: i })),
         ...dados,
     });
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        swarmService.batteryVolts.mockReturnValue(3.9);
+        swarmService.batteryVolts.mockReturnValue(2.5);
         swarmService.taskBlockReason.mockReturnValue(null);
         robotService.sendCommand.mockResolvedValue({});
+        scenarioService.findByGateway.mockResolvedValue(mapa());
 
         const moduleRef = await Test.createTestingModule({
             providers: [
@@ -57,6 +65,7 @@ describe('OrchestratorService', () => {
                 { provide: TaskService, useValue: taskService },
                 { provide: RobotService, useValue: robotService },
                 { provide: SwarmService, useValue: swarmService },
+                { provide: ScenarioService, useValue: scenarioService },
             ],
         }).compile();
 
@@ -70,7 +79,7 @@ describe('OrchestratorService', () => {
             { regra: 'R2 robô não existe', robo: null, task: task(5), erro: NotFoundException },
             { regra: 'R3 robô em Manual', robo: robo({ mode: RobotControlMode.Manual }), task: task(5), erro: BadRequestException },
             { regra: 'R4 robô ocupado', robo: robo({ taskId: 'outra' }), task: task(5), erro: ConflictException },
-            { regra: 'R5 bateria baixa', robo: robo(), task: task(5), bateria: 3.0, erro: ConflictException },
+            { regra: 'R5 bateria baixa', robo: robo(), task: task(5), bateria: 0.9, erro: ConflictException },
             { regra: 'R6 sem calibração', robo: robo(), task: task(5), bloqueio: 'sem posição', erro: ConflictException },
             { regra: 'R7 task não existe', robo: robo(), task: null, erro: NotFoundException },
             { regra: 'R8 task sem pontos', robo: robo(), task: task(0), erro: BadRequestException },
@@ -107,6 +116,22 @@ describe('OrchestratorService', () => {
 
             expect(taskService.update).not.toHaveBeenCalled();
             expect(robotService.update).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            { caso: 'robô de outro gateway', robo: robo({ gatewayId: 'gw-2' }), mapa: mapa(), erro: ConflictException },
+            { caso: 'robô sem gateway', robo: robo({ gatewayId: null }), mapa: mapa(), erro: ConflictException },
+            { caso: 'gateway da task sem mapa', robo: robo(), mapa: null, erro: ConflictException },
+            { caso: 'ponto fora da área atual (recalibrou)', robo: robo(), mapa: mapa({ areaX: 1000, areaY: 1000, sizeX: 1200, sizeY: 1200 }), erro: BadRequestException },
+        ])('gateway: $caso → $erro.name', async (c) => {
+            robotService.getByAddress.mockResolvedValue(c.robo);
+            taskService.getOneTaskWithWaypoints.mockResolvedValue(task(3));
+            scenarioService.findByGateway.mockResolvedValue(c.mapa);
+
+            await expect(service.assignTaskManually('AA01', 'task-1')).rejects.toBeInstanceOf(c.erro);
+
+            expect(robotService.sendCommand).not.toHaveBeenCalled();
+            expect(taskService.update).not.toHaveBeenCalled();
         });
 
         it('R11 tudo certo → envia os pontos em ordem e grava task e robô', async () => {
@@ -159,6 +184,34 @@ describe('OrchestratorService', () => {
 
             expect(taskService.update).not.toHaveBeenCalled();
             expect(robotService.update).not.toHaveBeenCalled();
+        });
+
+        it('só entrega para robô do gateway da task; sem robô do gateway, pula para a próxima', async () => {
+            taskService.getPendingTask.mockResolvedValue([
+                task(2, { uuid: 'task-gw2', gatewayId: 'gw-2' }),
+                task(2, { uuid: 'task-gw1' }),
+            ]);
+            robotService.getFreeRobots.mockResolvedValue([robo({ uuid: 'robo-1' })]);
+
+            await service.assignPending();
+
+            expect(robotService.sendCommand).toHaveBeenCalledTimes(1);
+            expect(taskService.update).toHaveBeenCalledWith('task-gw1', { status: TaskStatus.InProgress });
+            expect(robotService.update).toHaveBeenCalledWith('robo-1', { taskId: 'task-gw1' });
+        });
+
+        it('task com ponto fora da área atual é pulada sem gastar o robô', async () => {
+            taskService.getPendingTask.mockResolvedValue([
+                task(2, { uuid: 'fora', waypoints: [{ orderIndex: 0, x: 9000, y: 0 }] }),
+                task(2, { uuid: 'dentro' }),
+            ]);
+            robotService.getFreeRobots.mockResolvedValue([robo()]);
+
+            await service.assignPending();
+
+            expect(robotService.sendCommand).toHaveBeenCalledTimes(1);
+            expect(taskService.update).toHaveBeenCalledWith('dentro', { status: TaskStatus.InProgress });
+            expect(scenarioService.findByGateway).toHaveBeenCalledTimes(1); // um mapa por gateway na rodada
         });
 
         it('robô em Manual não entra na lista de livres', async () => {

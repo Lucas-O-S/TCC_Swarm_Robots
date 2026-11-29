@@ -8,7 +8,8 @@ import { PositionService } from "../Positions/Position.Service";
 import { PositionSource } from "src/Enums/PositionSource.enum";
 import { PositionModel } from "src/Model/Position.Model";
 import { EdgeClient } from "../Edge/Edge.Client";
-import { DOTBOT_ADVERTISEMENT, EdgeRobotPosition, EdgeRobotState, EdgeRobotStatusEvent, Lh2Data } from "../Edge/Edge.Types";
+import { DOTBOT_ADVERTISEMENT, EdgeGatewayIdentity, EdgeRobotPosition, EdgeRobotState, EdgeRobotStatusEvent, Lh2Data } from "../Edge/Edge.Types";
+import { GatewayService } from "../Gateways/Gateway.Service";
 import { normalizeAddress } from "src/Helpers/Address";
 import { RobotUpdateEvent } from "src/Websockets/Socket.Events";
 import { RobotModel } from "src/Model/Robot.Model";
@@ -51,7 +52,9 @@ export class SwarmService implements OnModuleInit, OnModuleDestroy {
 
     private readonly lostRobots = new Set<string>();
 
-    private readonly knownRobots = new Set<string>();
+    // address → gateway que já foi ligado ao robô ("edgeId|mode|networkId";
+    // null = cadastrado sem gateway). Só vai ao banco quando isto muda.
+    private readonly knownRobots = new Map<string, string | null>();
 
     // Último {status, bateria, calibração} que gravamos no banco por address.
     // Serve de throttle: só escrevemos quando muda de verdade (não a cada pacote).
@@ -91,14 +94,15 @@ export class SwarmService implements OnModuleInit, OnModuleDestroy {
         private readonly ws: RobotWebsockets,
         private readonly events : EventEmitter2,
         private readonly robots : RobotService,
-        private readonly positions : PositionService
+        private readonly positions : PositionService,
+        private readonly gateways : GatewayService
     ) {}
 
     // Registra os handlers quando o módulo sobe (não no construtor - é uma
     // ação de "ligar", não de montar).
     onModuleInit(): void {
 
-        this.edge.onState((state) => this.handleState(state));
+        this.edge.onState((state, gateway) => this.handleState(state, gateway));
 
         this.edge.onStatus((event) => this.handleStatus(event));
 
@@ -293,34 +297,61 @@ export class SwarmService implements OnModuleInit, OnModuleDestroy {
 
 
 
-    private async verifyCreateRobot(address: string): Promise<void> {
-        if (this.knownRobots.has(address)) {
+    /**
+     * Cadastra o robô no primeiro anúncio e liga ele ao gateway da borda que o
+     * ouviu. Vale o último gateway que ouviu: se outra borda passar a ouvir o
+     * robô, o gatewayId muda (com log). Estado sem gateway (modo EDGE_URL antes
+     * do GET /v1/gateway) cadastra, mas não tira o gateway que já tinha.
+     */
+    private async verifyCreateRobot(address: string, gateway: EdgeGatewayIdentity | null): Promise<void> {
+        const key = gateway ? SwarmService.gatewayKey(gateway) : null;
+        const previous = this.knownRobots.get(address);
+
+        if (this.knownRobots.has(address) && (key === null || previous === key)) {
             return;
         }
 
         // Marca antes do await: vários estados do mesmo robô chegando juntos não
         // disparam vários findOrCreate.
-        this.knownRobots.add(address);
+        this.knownRobots.set(address, key);
 
-        await this.robots.findOrCreateByAddress(address, { name: `DotBot-${address}`, status: RobotStatus.Active })
-        .then(([robot, created]) => {
+        try {
+            const gatewayId = gateway ? (await this.gateways.resolve(gateway)).uuid : null;
+
+            const [robot, created] = await this.robots.findOrCreateByAddress(address, {
+                name: `DotBot-${address}`,
+                status: RobotStatus.Active,
+                gatewayId,
+            });
 
             this.robotUuids.set(address, robot.uuid);
 
             if (created) {
-
-                console.log(`[SWARM] robô ${address} criado no banco`);
-
+                console.log(`[SWARM] robô ${address} criado no banco` + (gateway ? ` (gateway ${GatewayService.label(gateway)})` : ""));
                 this.ws.emitNew(robot);
-
+                return;
             }
-        })
-        .catch(error => {
 
-            this.knownRobots.delete(address);
+            if (gateway && gatewayId && robot.gatewayId !== gatewayId) {
+                await this.robots.update(robot.uuid, { gatewayId });
+                console.log(
+                    `[SWARM] robô ${address} agora no gateway ${GatewayService.label(gateway)}` +
+                    (robot.gatewayId ? " (trocou de gateway)" : " (antes sem gateway)")
+                );
+            }
+        } 
+        catch (error) {
+            // Desfaz a marca: o próximo anúncio tenta de novo.
+            if (previous === undefined) this.knownRobots.delete(address);
+            else this.knownRobots.set(address, previous);
 
-            console.error(`[SWARM] erro ao criar robô ${address}:`, error);
-        });
+            console.error(`[SWARM] erro ao cadastrar/ligar o robô ${address}:`, error);
+        }
+    }
+
+    // Chave do gateway em memória: "lab-borda|mari|1200".
+    private static gatewayKey({ edgeId, mode, networkId }: EdgeGatewayIdentity): string {
+        return `${edgeId}|${mode}|${networkId}`;
     }
 
 
@@ -352,12 +383,12 @@ export class SwarmService implements OnModuleInit, OnModuleDestroy {
 
 
     /** Estado novo chegou da borda: cadastra se preciso, guarda, avisa o front e o Orchestrator. */
-    private handleState(edgeState: EdgeRobotState): void {
+    private handleState(edgeState: EdgeRobotState, gateway: EdgeGatewayIdentity | null): void {
 
         const address = normalizeAddress(edgeState.address);
 
         if (edgeState.type === DOTBOT_ADVERTISEMENT) {
-            this.verifyCreateRobot(address);
+            this.verifyCreateRobot(address, gateway);
         }
 
         const lh2 = edgeState.lh2 ?? null;
