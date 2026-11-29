@@ -344,8 +344,35 @@ telemetria e dos comandos, com gráfico.
   firmware; Semi-auto=2 não existe no fio), e não grava `robots.mode`; o
   `RobotUpdateDto` também não aceita `mode`. Resultado: todo robô continua
   Manual pro orquestrador.
-- Backend: `GET /tasks` não inclui os waypoints (o `getAll` não faz include),
-  então o mapa não desenha a rota da tarefa e não dá pra filtrar "tem pontos".
+- ~~Backend: `GET /tasks` não inclui os waypoints~~ — resolvido em 28/11: o
+  `TaskRepository` do backend faz include e devolve na ordem.
+
+## Mapa do gateway: Construtor de cenários e de tasks (2026-11-28)
+
+O mapa (área real) nasce e é atualizado pela borda: um cenário por gateway,
+em mm ABSOLUTOS no back (o mesmo número que o robô manda). O usuário não cria
+mapa, não escolhe gateway e não muda o tamanho.
+
+- `ScenarioModel` continua em células, mas contadas a partir do canto da
+  área (`areaX`/`areaY` em mm absolutos); a conversão é só do
+  `ScenarioMapper` (mm → célula exato, pode dar fração). Também traz
+  `gatewayId`, `areaSource` (lh2/config), `calibration` (quadrado da
+  calibração, em células) e `needsReview`. O mock (`createMockMap`, MapTest)
+  tem área em (0, 0) e `gatewayId: null`.
+- `SelectMapModal`/`SelectTaskMapModal` + `SavedScenarioList`: lista um mapa
+  por gateway (`useScenarioList` junta `GET /scenarios` e `GET /gateways`:
+  nome, conectado, "Revisar obstáculos"). Sem "Criar em branco".
+- ScenarioBuilder = editor de obstáculos: nome, descrição e obstáculos; área
+  só leitura (mm, canto, origem) + quadrado da calibração tracejado; aviso de
+  revisar quando `needsReview`. Obstáculo encaixa a cada 100 mm
+  (`OBSTACLE_SNAP_MM`, meia célula) e fica inteiro dentro da área
+  (`fitInArea`); o drawer edita largura/altura em mm (aplica ao sair do
+  campo). Sem excluir (o back responde 405 no DELETE).
+- TaskBuilder salva `gatewayId` do mapa aberto + `waypoints` (centro de cada
+  célula da rota em mm absolutos, `ScenarioMapper.cellPointToMm`), de 1 a
+  `MAX_WAYPOINTS` (16). Ponto fora da área = 400 do back.
+- `ScenarioService` só tem list/getByUuid/update (+ mock); `Gateway*`
+  (dto/model/mapper/repository/service) é só leitura.
 
 ## Ambiente (Cowork)
 

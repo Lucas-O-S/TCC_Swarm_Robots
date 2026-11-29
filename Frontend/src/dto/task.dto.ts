@@ -11,10 +11,9 @@ const taskRobotSummarySchema = z.object({
 /**
  * Espelha a forma exposta de `TaskModel` (+ `TaskWaypointModel` aninhado).
  *
- * `robots`/`waypoints` são opcionais: `GET /tasks` e
- * `GET /tasks/:uuid` usam o `getAll`/`getOne` genérico do backend, SEM
- * `include` das associações — então chegam `undefined` e a UI trata como
- * lista vazia. Só o uso interno do Orchestrator carrega os waypoints.
+ * `waypoints` vem junto em `GET /tasks` e `GET /tasks/:uuid` (mm absolutos,
+ * na ordem); fica opcional por tolerância. `robots` não vem (sem `include`)
+ * e a UI trata como lista vazia.
  * `deletedAt`: tolerante (`nullish`) — o Sequelize (paranoid) manda `null`
  * enquanto a task existe. */
 export const taskDtoSchema = z.object({
@@ -22,6 +21,8 @@ export const taskDtoSchema = z.object({
   name: z.string(),
   priority: z.number(),
   status: z.number(),
+  /** Gateway (mapa) em que a rota foi desenhada. */
+  gatewayId: z.string().uuid(),
   waypoints: z.array(taskWaypointDtoSchema).optional(),
   robots: z.array(taskRobotSummarySchema).optional(),
   createdAt: z.string(),

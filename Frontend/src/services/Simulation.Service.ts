@@ -221,6 +221,7 @@ function buildMockTasks(scenario: SimScenarioModel): TaskModel[] {
       name: mock.name,
       priority: mock.priority,
       status: TaskStatus.Pending,
+      gatewayId: null,
       waypoints: points.map((p, orderIndex) => ({ orderIndex, x: p.x, y: p.y })),
       robots: [],
       isDeleted: false,

@@ -43,3 +43,8 @@
   font-size: 11px;
   color: var(--color-text-muted);
 }
+.badges {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}

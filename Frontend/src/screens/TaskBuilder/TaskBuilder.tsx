@@ -18,6 +18,8 @@ import { Button } from "../../components/Button/Button";
 import { TaskService } from "../../services/Task.Service";
 import type { ScenarioModel } from "../../model/Scenario.Model";
 import { ScenarioService } from "../../services/Scenario.Service";
+import { ScenarioMapper } from "../../mapper/Scenario.Mapper";
+import { MAX_WAYPOINTS } from "../../dto/taskWaypoint.dto";
 import {
   areaCorners,
   areaTraversal,
@@ -117,20 +119,43 @@ export function TaskBuilder() {
   const waypoints = stops.filter((s) => s.kind === "waypoint");
   const areas = stops.filter((s) => s.kind === "area");
 
+  // A task fica presa ao gateway do mapa aberto; os pontos (centro de cada
+  // célula da rota) vão em mm absolutos, o referencial do robô.
   async function handleSave() {
+    if (!mapConfig) return;
+    const { scenario } = mapConfig;
+
     if (!name.trim()) {
       setSaveState({ status: "error", message: "Dê um nome pra task antes de salvar." });
       return;
     }
+    if (!scenario.gatewayId) {
+      setSaveState({ status: "error", message: "Este mapa não é de um gateway: a task não pode ser salva." });
+      return;
+    }
+    if (points.length === 0) {
+      setSaveState({ status: "error", message: "Desenhe pelo menos um ponto da rota." });
+      return;
+    }
+    if (points.length > MAX_WAYPOINTS) {
+      setSaveState({
+        status: "error",
+        message: `A rota tem ${points.length} pontos; o robô aceita no máximo ${MAX_WAYPOINTS}. Tire pontos ou use menos passadas nos blocos.`,
+      });
+      return;
+    }
 
     setSaveState({ status: "saving" });
-    // ATENÇÃO: o backend (POST /tasks) só aceita `name` e `priority`. Os
-    // waypoints desenhados ainda NÃO são enviados — falta rota no backend.
-    const result = await TaskService.create({ name: name.trim(), priority });
+    const result = await TaskService.create({
+      name: name.trim(),
+      priority,
+      gatewayId: scenario.gatewayId,
+      waypoints: points.map((p) => ScenarioMapper.cellPointToMm(scenario, p)),
+    });
 
     setSaveState(
       result.ok
-        ? { status: "success", message: `Task "${result.data.name}" salva (os pontos do trajeto ainda não são enviados ao servidor).` }
+        ? { status: "success", message: `Task "${result.data.name}" salva com ${result.data.waypoints.length} ponto(s).` }
         : { status: "error", message: result.message },
     );
   }
@@ -171,7 +196,7 @@ export function TaskBuilder() {
               <>
                 <div className={styles.mapSummary}>
                   <span>
-                    {mapConfig.scenario.name} ({mapConfig.scenario.sizeX}×{mapConfig.scenario.sizeY})
+                    {mapConfig.scenario.name} ({ScenarioMapper.areaSizeMm(mapConfig.scenario).width}×{ScenarioMapper.areaSizeMm(mapConfig.scenario).height} mm)
                   </span>
                   <Button variant="outline" onClick={handleChangeMap}>
                     Trocar mapa
