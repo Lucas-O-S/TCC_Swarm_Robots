@@ -30,7 +30,7 @@ export async function createGateway(): Promise<GatewayModel> {
         where: { gatewayId: gateway.uuid },
         defaults: {
             name: 'Mapa de teste', sizeX: 5000, sizeY: 5000,
-            areaSource: 'config', areaLayout: 'config', areaX: 0, areaY: 0,
+            areaSource: 'simulator', areaLayout: 'simulator', areaX: 0, areaY: 0,
         } as ScenarioModel,
     });
     return gateway;

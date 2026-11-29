@@ -105,9 +105,9 @@ export interface EdgeArea {
  */
 export interface EdgeArenaView {
     gateway: EdgeGatewayIdentity;
-    /** null = área desconhecida (sem calibração / ARENA_* vazio). */
-    source: "lh2" | "config" | null;
-    layout: "area" | "pydotbot" | "config" | null;
+    /** null = área desconhecida (mari sem calibração, mqtt sem mensagem do simulador). */
+    source: "lh2" | "simulator" | null;
+    layout: "area" | "pydotbot" | "simulator" | null;
     area: EdgeArea | null;
     calibration: EdgeArea | null;
     channels: number[] | null;

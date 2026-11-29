@@ -61,7 +61,7 @@ export class GatewayService extends BaseService<GatewayModel> implements OnModul
     /**
      * Área da borda: cria o cenário do gateway na primeira vez, senão
      * atualiza só a área dele (os obstáculos ficam). Área desconhecida (borda
-     * sem calibração/ARENA_*) não mexe no cenário.
+     * sem calibração, ou sem arena do simulador) não mexe no cenário.
      */
     async saveArena(identity: EdgeGatewayIdentity, view: EdgeArenaView): Promise<ScenarioModel | null> {
         const fields = GatewayService.fieldsOf(view);

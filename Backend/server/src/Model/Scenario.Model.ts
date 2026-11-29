@@ -37,13 +37,13 @@ export class ScenarioModel extends BaseModel<ScenarioModel> {
     @BelongsTo(() => GatewayModel)
     gateway: GatewayModel;
 
-    /** lh2 = calibração LH2 da borda; config = ARENA_* da borda (sem LH2). */
-    @Column({ type: DataType.STRING(8), allowNull: false })
-    areaSource: "lh2" | "config";
-
-    /** area = área real da calibração; pydotbot = 5 × o retângulo a partir de (0, 0); config = ARENA_*. */
+    /** lh2 = calibração LH2 da borda; simulator = arena que o RobotSwarmSimulator publica (modo mqtt). */
     @Column({ type: DataType.STRING(10), allowNull: false })
-    areaLayout: "area" | "pydotbot" | "config";
+    areaSource: "lh2" | "simulator";
+
+    /** area = área real da calibração; pydotbot = 5 × o retângulo a partir de (0, 0); simulator = arena do simulador a partir de (0, 0). */
+    @Column({ type: DataType.STRING(10), allowNull: false })
+    areaLayout: "area" | "pydotbot" | "simulator";
 
     /** Canto superior-esquerdo da área no referencial (mm). */
     @Column({ type: DataType.INTEGER, allowNull: false })

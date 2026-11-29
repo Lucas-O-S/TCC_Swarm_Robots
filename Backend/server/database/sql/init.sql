@@ -129,11 +129,12 @@ CREATE TABLE scenario (
     gateway_id UUID NOT NULL,
     -- Área em mm no referencial em que os robôs reportam a posição (Y pra
     -- baixo, origem no canto superior-esquerdo); size_x/size_y = largura/altura.
-    -- lh2 = calibração LH2 da borda; config = ARENA_* da borda (sem LH2).
-    area_source VARCHAR(8) NOT NULL CHECK (area_source IN ('lh2', 'config')),
+    -- lh2 = calibração LH2 da borda; simulator = tamanho de mapa que o
+    -- RobotSwarmSimulator publica (modo mqtt da borda).
+    area_source VARCHAR(10) NOT NULL CHECK (area_source IN ('lh2', 'simulator')),
     -- area = área real da calibração; pydotbot = 5 × o retângulo a partir de
-    -- (0, 0); config = ARENA_* a partir de (0, 0).
-    area_layout VARCHAR(10) NOT NULL CHECK (area_layout IN ('area', 'pydotbot', 'config')),
+    -- (0, 0); simulator = arena do simulador a partir de (0, 0).
+    area_layout VARCHAR(10) NOT NULL CHECK (area_layout IN ('area', 'pydotbot', 'simulator')),
     area_x INT NOT NULL,
     area_y INT NOT NULL,
     -- Retângulo das 4 marcas de calibração no chão, canais, created_at e TOML

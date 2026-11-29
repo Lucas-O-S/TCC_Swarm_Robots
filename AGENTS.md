@@ -127,7 +127,9 @@ NEGÓCIO do nosso sistema ficou em `Backend/server`.
   `gateways`, chave edgeId + mode + networkId), marca connected/lastSeen e
   cria/atualiza o CENÁRIO do gateway com a área (um cenário por gateway,
   `scenario.gateway_id` único; colunas `area_*`/`calibration_*`; size_x/size_y
-  = largura/altura em mm). Só a borda cria cenário (POST e DELETE /scenarios
+  = largura/altura em mm; `area_source` = `lh2` (calibração, modo mari) ou
+  `simulator` (tamanho de mapa que o RobotSwarmSimulator publica, modo mqtt —
+  não existe mais ARENA_* no .env da borda)). Só a borda cria cenário (POST e DELETE /scenarios
   respondem 405);
   o usuário edita nome, descrição e obstáculos. O front lê `GET /gateways`,
   `GET /gateways/:uuid/scenario` e recebe `scenario:updated`. Se a área muda

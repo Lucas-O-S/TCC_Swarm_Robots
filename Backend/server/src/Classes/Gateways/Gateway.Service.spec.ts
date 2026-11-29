@@ -107,10 +107,10 @@ describe("GatewayService", () => {
         expect(scenarios.applyEdgeArea).not.toHaveBeenCalled();
     });
 
-    it("área do .env (sem LH2): sem calibração e arredondada para mm", async () => {
-        await service.saveArena(identity, { ...view, source: "config", layout: "config", area: { x: 0, y: 0, width: 2000.4, height: 1499.6 }, calibration: null, channels: null, version: null, file: null });
+    it("área do simulador (sem LH2): sem calibração e arredondada para mm", async () => {
+        await service.saveArena(identity, { ...view, source: "simulator", layout: "simulator", area: { x: 0, y: 0, width: 2000.4, height: 1499.6 }, calibration: null, channels: null, version: null, file: null });
         expect(scenarios.applyEdgeArea).toHaveBeenCalledWith("gw-1", expect.any(String), expect.objectContaining({
-            areaSource: "config", sizeX: 2000, sizeY: 1500, calibrationX: null, calibrationChannels: null,
+            areaSource: "simulator", areaLayout: "simulator", sizeX: 2000, sizeY: 1500, calibrationX: null, calibrationChannels: null,
         }));
     });
 
