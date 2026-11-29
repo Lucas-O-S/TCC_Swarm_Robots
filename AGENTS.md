@@ -127,7 +127,8 @@ NEGÓCIO do nosso sistema ficou em `Backend/server`.
   `gateways`, chave edgeId + mode + networkId), marca connected/lastSeen e
   cria/atualiza o CENÁRIO do gateway com a área (um cenário por gateway,
   `scenario.gateway_id` único; colunas `area_*`/`calibration_*`; size_x/size_y
-  = largura/altura em mm). Só a borda cria cenário (não há POST /scenarios);
+  = largura/altura em mm). Só a borda cria cenário (POST e DELETE /scenarios
+  respondem 405);
   o usuário edita nome, descrição e obstáculos. O front lê `GET /gateways`,
   `GET /gateways/:uuid/scenario` e recebe `scenario:updated`. Se a área muda
   de tamanho ou de lugar (recalibrou noutra sala?), o cenário fica com
