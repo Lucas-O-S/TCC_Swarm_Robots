@@ -3,6 +3,7 @@ import type { RobotStatus } from '../enums/RobotStatus.enum';
 import type { SocketEvents } from '../enums/SocketEvents.enum';
 import type { RobotModel } from '../model/Robot.Model';
 import type { RobotTelemetryModel } from '../model/RobotTelemetry.Model';
+import type { ScenarioModel } from '../model/Scenario.Model';
 import type { RgbColorModel } from '../model/SimRobot.Model';
 import type { Vec2Model } from '../model/SimWorld.Model';
 import type { TaskModel } from '../model/Task.Model';
@@ -36,7 +37,8 @@ export interface ApiLinkState {
 export type ApiLinkEvent =
   | { kind: typeof SocketEvents.RobotUpdate; address: string; telemetry: RobotTelemetryModel }
   | { kind: typeof SocketEvents.RobotStatus; address: string; status: RobotStatus }
-  | { kind: typeof SocketEvents.RobotNew; robot: RobotModel };
+  | { kind: typeof SocketEvents.RobotNew; robot: RobotModel }
+  | { kind: typeof SocketEvents.ScenarioUpdated; scenario: ScenarioModel };
 
 export interface ApiLink {
   /** Conecta e avisa pelo `onState`. Resolve depois da tentativa; se deu certo ou não, vem pelo estado. */

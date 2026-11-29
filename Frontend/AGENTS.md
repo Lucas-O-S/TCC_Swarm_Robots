@@ -65,6 +65,12 @@ protocolo, orquestrador) está no `AGENTS.md` do repositório principal.
 
 ## Tela de Simulação (`/simulacao`)
 
+**Sem acesso desde 2026-11-28** (pedido do dono): sem item no menu e a rota
+`/simulacao` redireciona pro Visualizador; o login cai no Visualizador. Os
+arquivos continuam aqui, e várias peças (SimRobotsLayer, useMapGeometry,
+useRouteDraft...) seguem usadas pelo Visualizador. O texto abaixo descreve a
+tela como era.
+
 Recriada no padrão das outras telas (MapMenuLayout + MapCanvas + Menu +
 ferramentas no canto do mapa + Drawer + modal de escolha de cenário), com a
 lógica do projeto **RobotSwarmSimulator** portada.
@@ -270,20 +276,39 @@ Onde fica cada peça:
   `RobotWebsockets`) e trocar a linha marcada em `hooks/useVisualizer.ts`. As rotas e
   os eventos estão no contrato, conferidos no backend. Vai precisar do
   `socket.io-client`, que ainda não está instalado.
-- **Cenário:** só pronto. "Salvos" fica desabilitado (a API não tem rota de
-  cenário, só os models `Cenario`/`Obstacle`); a única opção é o mapa mock do
-  Construtor, sem robôs.
-- **Blocos como na tela de gerar mapa** (escolha do dono): cenário em células,
-  célula esticando pra preencher a altura (`fitWidth` + `maxHeight`) e
-  obstáculos por célula. A telemetria vira px pela escala de cada eixo, e a
-  seta do robô é corrigida pro esticamento (`screenTheta` no
-  `useMapGeometry`) pra apontar pra onde ele anda na tela. No celular o mapa
-  passa da largura, igual ao Construtor e às Tarefas.
+- **Mapa (28/11):** o de um gateway, escolhido no `SelectMapModal` (um por
+  gateway, criado pela borda). A tela mostra só os robôs e as tarefas desse
+  gateway (filtro no `useVisualizer`; robô sem gateway não aparece) e troca o
+  mapa sozinha no `scenario:updated` (área nova da borda, com linha no log).
+  Aviso no header quando `needsReview`. O mapa mock saiu daqui (o
+  `SelectReadyMapModal` foi para `_to_delete/`).
+- **Blocos como na tela de gerar mapa**, com célula QUADRADA (decisão de
+  28/11, igual no Construtor e no TaskBuilder: `squareCells` no
+  `<MapCanvas>`), pra o quadrado de 1,2 m aparecer quadrado. Obstáculos por
+  célula e o quadrado da calibração tracejado (`CalibrationSquare`).
+  Telemetria e rotas ficam em mm ABSOLUTOS; a escala tem origem no canto do
+  mapa desenhado (`makeScale(cw, ch, origin)`, `toPx`/`fromPx` descontam a
+  origem), e o ponto de rota criado no mapa já sai absoluto
+  (`cellPointToWorld(rect, origin)`). No celular o mapa passa da largura,
+  igual ao Construtor e às Tarefas.
+- **Fora da área (28/11):** o mapa desenhado vai `AREA_FRAME_CELLS` (1 bloco)
+  além da área em cada lado, numa moldura hachurada (`AreaFrame`); o canto
+  do mapa desenhado é o da área menos a moldura, e o `VisualizerMap` desconta
+  a moldura antes de chamar `onCreate`. O `VisRobotMapper.toMap` não prende
+  mais o robô na beira: fora da área ele sai com `alert: 'outside'`
+  (contorno vermelho, na posição real); além da moldura, vira um selo
+  vermelho na beira (`OffMapMarker`, seta + distância até a área; clicar
+  seleciona o robô pra trazer no joystick). Sem leitura da LH2 (última
+  telemetria com `position: null`) é outro estado: `alert: 'stale'`, última
+  pose bem apagada e "sem LH2 há X s" na lista (`VisRobotModel.positionAt`).
+  A lista tem o selo vermelho "fora da área" com a distância no tooltip. A
+  rota avulsa continua presa dentro da área (`clampPointToArena`).
 - **Referencial:** o mesmo do firmware (ver "Unidades e referencial" na
   Simulação): a telemetria vai crua pro mapa e a rota avulsa vai crua pro
   robô. O `direction` do robô real é medido entre duas leituras da LH2 (pra
-  onde ele andou, não pra onde está virado). A origem da LH2 é o canto
-  superior-esquerdo do cenário.
+  onde ele andou, não pra onde está virado). O canto do mapa é
+  (`areaX`, `areaY`) em mm absolutos; a origem da LH2 fica fora dele (margem
+  de 1000 mm da calibração).
 - **Robôs:** só os da API (`GET /robots` + `robot:new`), com rótulos R1, R2…
   na ordem em que aparecem. Pose, rumo (`direction`; -1 = sem leitura),
   bateria (mV) e modo do fio vêm do advertisement; posição `0xFFFFFFFF` = sem
@@ -344,8 +369,37 @@ telemetria e dos comandos, com gráfico.
   firmware; Semi-auto=2 não existe no fio), e não grava `robots.mode`; o
   `RobotUpdateDto` também não aceita `mode`. Resultado: todo robô continua
   Manual pro orquestrador.
-- Backend: `GET /tasks` não inclui os waypoints (o `getAll` não faz include),
-  então o mapa não desenha a rota da tarefa e não dá pra filtrar "tem pontos".
+- ~~Backend: `GET /tasks` não inclui os waypoints~~ — resolvido em 28/11: o
+  `TaskRepository` do backend faz include e devolve na ordem.
+
+## Mapa do gateway: Construtor de cenários e de tasks (2026-11-28)
+
+O mapa (área real) nasce e é atualizado pela borda: um cenário por gateway,
+em mm ABSOLUTOS no back (o mesmo número que o robô manda). O usuário não cria
+mapa, não escolhe gateway e não muda o tamanho.
+
+- `ScenarioModel` continua em células, mas contadas a partir do canto da
+  área (`areaX`/`areaY` em mm absolutos); a conversão é só do
+  `ScenarioMapper` (mm → célula exato, pode dar fração). Também traz
+  `gatewayId`, `areaSource` (lh2/simulator), `calibration` (quadrado da
+  calibração, em células) e `needsReview`. O mock (`createMockMap`, MapTest)
+  tem área em (0, 0) e `gatewayId: null`.
+- `SelectMapModal`/`SelectTaskMapModal` + `SavedScenarioList`: lista um mapa
+  por gateway (`useScenarioList` junta `GET /scenarios` e `GET /gateways`:
+  nome, conectado, "Revisar obstáculos"). Sem "Criar em branco".
+- ScenarioBuilder = editor de obstáculos: nome, descrição e obstáculos; área
+  só leitura (mm, canto, origem) + quadrado da calibração tracejado; aviso de
+  revisar quando `needsReview`. Obstáculo encaixa a cada 100 mm
+  (`OBSTACLE_SNAP_MM`, meia célula) e fica inteiro dentro da área
+  (`fitInArea`); o drawer edita largura/altura em mm (aplica ao sair do
+  campo). Sem excluir (o back responde 405 no DELETE).
+- TaskBuilder salva `gatewayId` do mapa aberto + `waypoints` (centro de cada
+  célula da rota em mm absolutos, `ScenarioMapper.cellPointToMm`), de 1 a
+  `MAX_WAYPOINTS` (16). Ponto fora da área = 400 do back.
+- `ScenarioService` só tem list/getByUuid/update (+ mock); `Gateway*`
+  (dto/model/mapper/repository/service) é só leitura.
+- As três telas do mapa do gateway (Construtor, TaskBuilder, Visualizador)
+  usam célula quadrada (`squareCells`).
 
 ## Ambiente (Cowork)
 

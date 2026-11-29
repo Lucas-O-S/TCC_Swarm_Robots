@@ -1,0 +1,13 @@
+/* Faixa fora da área: hachura vermelha clara por cima do grid. */
+.band {
+  position: absolute;
+  pointer-events: none;
+  background: repeating-linear-gradient(45deg, rgba(192, 57, 43, 0.14) 0 6px, transparent 6px 12px);
+}
+
+/* Beira da área do mapa. */
+.edge {
+  position: absolute;
+  pointer-events: none;
+  border: 2px solid rgba(45, 45, 45, 0.45);
+}

@@ -18,3 +18,7 @@ export const ZOOM_STEP = 0.15;
 // lado do bloco (`BLOCK_SIDE_M` = 0,2 m => 200 mm) — o mesmo valor mostrado
 // no rodapé do mapa ("1 bloco = 0.2 × 0.2 m"). É o único lugar a mudar.
 export const MM_PER_CELL = Math.round(BLOCK_SIDE_M * 1000);
+// Moldura em volta da área no Visualizador (em células): faixa hachurada onde
+// um robô que saiu da área ainda aparece na posição real. Além dela, o mapa
+// mostra só um marcador na beira apontando pro robô.
+export const AREA_FRAME_CELLS = 1;

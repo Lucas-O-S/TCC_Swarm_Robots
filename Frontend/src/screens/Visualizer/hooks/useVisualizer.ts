@@ -8,7 +8,7 @@ import { SocketApiLink } from '../../../Integration/SocketApiLink';
 import type { ScenarioModel } from '../../../model/Scenario.Model';
 import type { RgbColorModel } from '../../../model/SimRobot.Model';
 import type { Vec2Model } from '../../../model/SimWorld.Model';
-import { ScenarioService } from '../../../services/Scenario.Service';
+import { ScenarioMapper } from '../../../mapper/Scenario.Mapper';
 import { failure } from '../../../services/ServiceResult';
 import type { ServiceResult } from '../../../services/ServiceResult';
 import { VisFleet } from '../VisFleet';
@@ -27,6 +27,10 @@ import { VisNetStats } from '../VisNetStats';
 // ida e volta) e cada mudança de status. O GET de estado não entra: não é
 // anúncio novo chegando.
 //
+// O mapa é o de um gateway (escolhido no modal, criado pela borda): a tela
+// mostra só os robôs e as tarefas desse gateway, e o mapa troca sozinho
+// quando a borda manda uma área nova (scenario:updated).
+//
 // O link é o SocketApiLink (REST + socket.io do backend). Trocar pela
 // DisconnectedApiLink na linha marcada no efeito abaixo abre a tela sem API —
 // a tela e o resto deste hook não mudam.
@@ -37,8 +41,10 @@ const UNKNOWN_ROBOT_RELOAD_MS = 1000;
 const INITIAL_LINK: ApiLinkState = { status: 'connecting', message: 'Conectando à API…' };
 
 export function useVisualizer() {
-  /** Cenário pronto no formato do Construtor (células): só o mapa — os robôs vêm da API. */
+  /** Mapa do gateway aberto (células a partir do canto da área): só o mapa — os robôs vêm da API. */
   const [cenario, setCenario] = useState<ScenarioModel | null>(null);
+  /** Gateway do mapa aberto, lido pelo handler do socket (que não vê o estado React). */
+  const gatewayRef = useRef<string | null>(null);
   const [link, setLink] = useState<ApiLinkState>(INITIAL_LINK);
   const [now, setNow] = useState(() => Date.now());
   const [, setFrame] = useState(0);
@@ -125,6 +131,17 @@ export function useVisualizer() {
           fleet.addRobot(event.robot);
           net.seedStatus(event.robot.address, event.robot.status);
           break;
+        case SocketEvents.ScenarioUpdated: {
+          const scenario = event.scenario;
+          if (!scenario.gatewayId || scenario.gatewayId !== gatewayRef.current) break;
+          const { width, height } = ScenarioMapper.areaSizeMm(scenario);
+          setCenario(scenario);
+          fleet.log(
+            `◆ mapa atualizado pela borda: ${width} × ${height} mm em (${scenario.areaX}, ${scenario.areaY})` +
+              (scenario.needsReview ? ' — obstáculos a revisar' : ''),
+          );
+          break;
+        }
       }
     });
 
@@ -148,8 +165,11 @@ export function useVisualizer() {
 
   // ---- cenário -------------------------------------------------------------------
 
-  /** Único cenário pronto por enquanto: o mapa mock do Construtor (a API ainda não tem rota de cenários). */
-  const loadMockScenario = useCallback(() => setCenario(ScenarioService.createMockMap().scenario), []);
+  /** Abre o mapa de um gateway (modal): daí em diante a tela só mostra os robôs e as tarefas dele. */
+  const openScenario = useCallback((scenario: ScenarioModel) => {
+    gatewayRef.current = scenario.gatewayId;
+    setCenario(scenario);
+  }, []);
 
   // ---- comandos (drawer) — cada um devolve o erro da API ou null ---------------------
 
@@ -226,14 +246,19 @@ export function useVisualizer() {
     [command, fleet],
   );
 
+  // Só o que é do gateway do mapa aberto (robô sem gateway não aparece).
+  const gatewayId = cenario?.gatewayId ?? null;
+  const robots = gatewayId ? fleet.robots.filter((v) => v.robot.gatewayId === gatewayId) : [];
+  const tasks = gatewayId ? fleet.tasks.filter((t) => t.gatewayId === gatewayId) : [];
+
   return {
     cenario,
-    loadMockScenario,
+    openScenario,
     link,
     now,
-    robots: fleet.robots,
+    robots,
     shownPose: (address: string) => fleet.shownPose(address),
-    tasks: fleet.tasks,
+    tasks,
     trails: fleet.trails,
     logEntries: fleet.entries,
     net,
