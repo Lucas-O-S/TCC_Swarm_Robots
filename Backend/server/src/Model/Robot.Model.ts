@@ -1,6 +1,7 @@
 import { BelongsTo, Column, DataType, Default, ForeignKey, Table } from "sequelize-typescript";
 import { BaseModel } from "./Base.Model";
 import { TaskModel } from "./Task.Model";
+import { GatewayModel } from "./Gateway.Model";
 import { RobotStatus } from "../Enums/RobotStatus.enum";
 import { RobotApplication } from "../Enums/RobotApplication.enum";
 import { RobotControlMode } from "../Enums/RobotControlMode.enum";
@@ -21,11 +22,6 @@ export class RobotModel extends BaseModel<RobotModel> {
     @Default(RobotApplication.DotBot)
     @Column({ type: DataType.SMALLINT, allowNull: false })
     application: RobotApplication;
-
-    /** id do enxame/rede (network_id em hex). */
-    @Default("0000")
-    @Column({ type: DataType.STRING(8), allowNull: false })
-    swarmId: string;
 
     @Default(RobotStatus.Inactive)
     @Column({ type: DataType.SMALLINT, allowNull: false })
@@ -69,4 +65,17 @@ export class RobotModel extends BaseModel<RobotModel> {
 
     @BelongsTo(() => TaskModel)
     task: TaskModel;
+
+    /**
+     * Gateway que ouviu o robô por último. Preenchido sozinho pelo
+     * SwarmService (pela conexão da borda que mandou o estado), nunca pela
+     * API. Null até uma borda com identidade ouvir o robô. Real ou simulado
+     * sai do `mode` do gateway.
+     */
+    @ForeignKey(() => GatewayModel)
+    @Column({ type: DataType.UUID, allowNull: true })
+    gatewayId: string | null;
+
+    @BelongsTo(() => GatewayModel)
+    gateway: GatewayModel;
 }

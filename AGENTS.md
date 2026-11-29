@@ -120,6 +120,40 @@ NEGÓCIO do nosso sistema ficou em `Backend/server`.
   `GET /v1/robots` para não perder robô que anunciou com ela fora.
 - O MQTT `/mari/{NETID}/to_edge|to_cloud` ficou só entre a borda e o
   RobotSwarmSimulator.
+- Gateway e área (2026-11-28): a borda manda a identidade
+  `{ edgeId, mode, networkId }` no handshake do `/edge` (ou `GET /v1/gateway`
+  no modo EDGE_URL) e a área em `arena:snapshot` (ou `GET /v1/arena`). O
+  `GatewayService` (`src/Classes/Gateways`) cria o gateway sozinho (tabela
+  `gateways`, chave edgeId + mode + networkId), marca connected/lastSeen e
+  cria/atualiza o CENÁRIO do gateway com a área (um cenário por gateway,
+  `scenario.gateway_id` único; colunas `area_*`/`calibration_*`; size_x/size_y
+  = largura/altura em mm; `area_source` = `lh2` (calibração, modo mari) ou
+  `simulator` (tamanho de mapa que o RobotSwarmSimulator publica, modo mqtt —
+  não existe mais ARENA_* no .env da borda)). Só a borda cria cenário (POST e DELETE /scenarios
+  respondem 405);
+  o usuário edita nome, descrição e obstáculos. O front lê `GET /gateways`,
+  `GET /gateways/:uuid/scenario` e recebe `scenario:updated`. Se a área muda
+  de tamanho ou de lugar (recalibrou noutra sala?), o cenário fica com
+  `needs_review = true` (obstáculos desenhados para a área antiga) até um PUT
+  com `obstacles`; mudança só da calibração não liga o aviso. Borda sem
+  mode/networkId no handshake é recusada.
+- Robô → gateway (2026-11-28): o `EdgeClient` entrega cada estado junto com a
+  identidade da conexão que o mandou, e o `SwarmService` grava
+  `robots.gateway_id` no primeiro anúncio e quando outra borda passa a ouvir o
+  robô (vale o último gateway que ouviu, com log). Nunca vem da API (não está
+  no DTO). Real ou simulado sai do `mode` do gateway; não há campo no robô.
+  `swarmId` foi removido (ninguém lia).
+- Task e obstáculo no referencial do gateway (2026-11-28): tudo em mm
+  ABSOLUTOS, o mesmo número que o robô manda (área de 1,2 m com canto em
+  1000,1000 → caixa a 600 mm do canto fica em 1600,1600). `tasks.gateway_id`
+  NOT NULL; `POST /tasks` exige `gatewayId` + `waypoints` (1 a 16, na ordem) e
+  o `PUT` com `waypoints` troca o trajeto inteiro (gatewayId não muda). Ponto
+  fora da área do mapa do gateway → 400 (task e rota avulsa
+  `PUT /robots/:address/waypoints`; robô sem gateway ou gateway sem área não é
+  conferido). Obstáculo que não cabe inteiro na área → 400. O Orchestrator só
+  entrega a task para robô do mesmo gateway e reconfere os pontos contra a
+  área atual (pode ter recalibrado). As tasks de seed saíram do init.sql
+  (não têm gateway).
 
 **O que mudou na API**:
 - `RobotService.dispatch` → `EdgeClient.sendCommand` (era codec +
@@ -324,8 +358,8 @@ foi:
   (status/bateria) e descarta amostras de posição muito próximas da última
   (throttle por distância). Ver "Persistência de estado" abaixo.
 - **Baixa frequência (muda só por ação explícita) → banco, sem
-  necessidade de throttling.** `address`, `name`, `application`, `swarmId`,
-  `calibrated`, `mode`, `waypointsThreshold`, `taskId`.
+  necessidade de throttling.** `address`, `name`, `application`,
+  `calibrated`, `mode`, `waypointsThreshold`, `taskId`, `gatewayId`.
 
 Quando o `SwarmService` (camada "quente", em memória) for implementado, ele
 guarda um `Map<address, RobotState>` com tudo que muda rápido, serve o
@@ -494,7 +528,8 @@ ao anunciar - mirror do `NEW_DOTBOT` do PyDotBot:
 - Defaults do robô novo: `name = DotBot-<address>` (obrigatório - `name` é NOT NULL
   e não tem `@Default`) e `status = Active` (acabou de anunciar). O resto cai nos
   `@Default` do model: `mode = Manual` (nasce FORA da atribuição automática, que só
-  pega `Auto` no `getFreeRobots`), `swarmId = "0000"`, `battery = 3.0`, etc.
+  pega `Auto` no `getFreeRobots`), `battery = 3.0`, etc. O `gatewayId` vai nos
+  defaults (gateway da borda que mandou o anúncio).
 - Quando `created === true`, emite `robot:new` no WebSocket com o `RobotModel`
   inteiro (ver seção WebSocket abaixo).
 - Os guardas em `refreshAndPersist`/`persistPosition` (`if (!robot) continue/return`,
