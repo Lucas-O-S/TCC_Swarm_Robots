@@ -23,7 +23,7 @@ type SaveState = { status: "idle" | "saving" | "error" | "success"; message?: st
 
 const AREA_SOURCE_LABEL: Record<NonNullable<ScenarioModel["areaSource"]>, string> = {
     lh2: "calibração LH2",
-    config: ".env da borda (ARENA_*)",
+    simulator: "simulador (RobotSwarmSimulator)",
 };
 
 // Editor de obstáculos do mapa de um gateway. O mapa (área real) nasce e é

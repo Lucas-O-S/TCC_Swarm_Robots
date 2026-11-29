@@ -381,7 +381,7 @@ mapa, não escolhe gateway e não muda o tamanho.
 - `ScenarioModel` continua em células, mas contadas a partir do canto da
   área (`areaX`/`areaY` em mm absolutos); a conversão é só do
   `ScenarioMapper` (mm → célula exato, pode dar fração). Também traz
-  `gatewayId`, `areaSource` (lh2/config), `calibration` (quadrado da
+  `gatewayId`, `areaSource` (lh2/simulator), `calibration` (quadrado da
   calibração, em células) e `needsReview`. O mock (`createMockMap`, MapTest)
   tem área em (0, 0) e `gatewayId: null`.
 - `SelectMapModal`/`SelectTaskMapModal` + `SavedScenarioList`: lista um mapa

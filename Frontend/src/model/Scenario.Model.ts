@@ -31,9 +31,9 @@ export interface ScenarioModel {
     /** Canto superior-esquerdo da área em mm absolutos (referencial do robô). */
     areaX: number;
     areaY: number;
-    /** De onde veio a área: calibração LH2 ou `ARENA_*` do .env da borda (`null` no mock). */
-    areaSource: "lh2" | "config" | null;
-    /** Quadrado da calibração LH2 (`null` quando a área veio do .env). */
+    /** De onde veio a área: calibração LH2 (robôs reais) ou o tamanho de mapa do RobotSwarmSimulator (`null` no mock). */
+    areaSource: "lh2" | "simulator" | null;
+    /** Quadrado da calibração LH2 (`null` quando a área veio do simulador). */
     calibration: ScenarioCellRect | null;
     /** A área mudou de tamanho ou de lugar depois que os obstáculos foram desenhados. */
     needsReview: boolean;

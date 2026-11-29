@@ -7,7 +7,7 @@ import { obstacleDtoSchema } from './obstacle.dto';
  * Tudo em **milímetros absolutos** (o mesmo referencial do robô): a área vai
  * de (`areaX`, `areaY`) até (`areaX + sizeX`, `areaY + sizeY`), e os
  * obstáculos ficam dentro dela. `calibration*` = quadrado da calibração LH2
- * (null quando a área veio do .env da borda). `obstacles` já vem junto (o
+ * (null quando a área veio do RobotSwarmSimulator). `obstacles` já vem junto (o
  * `ScenarioRepository` do backend faz `include`), mas fica opcional por
  * tolerância. `description` é `allowNull`, por isso `nullish`.
  */
@@ -18,8 +18,8 @@ export const scenarioDtoSchema = z.object({
   sizeX: z.number(),
   sizeY: z.number(),
   gatewayId: z.string().uuid(),
-  areaSource: z.enum(['lh2', 'config']),
-  areaLayout: z.enum(['area', 'pydotbot', 'config']),
+  areaSource: z.enum(['lh2', 'simulator']),
+  areaLayout: z.enum(['area', 'pydotbot', 'simulator']),
   areaX: z.number(),
   areaY: z.number(),
   calibrationX: z.number().nullish(),
