@@ -270,13 +270,28 @@ describe('OrchestratorService', () => {
     describe('onAdvertisement (bateria e conclusão da task)', () => {
         const anuncio = (address: string, battery: number, waypoint_idx: number) => ({ address, data: { battery, waypoint_idx } });
 
-        it('bateria baixa → para o robô e devolve a task', async () => {
+        // Limite de bateria baixa = 20% da faixa real (0,45 V a 2,96 V) = 0,952 V;
+        // o anúncio manda mV. (Antes da faixa real, 2900 mV contava como baixa.)
+        it.each([
+            { caso: 'bem abaixo do limite', mv: 900 },
+            { caso: 'no limite de 20%', mv: 952 },
+        ])('bateria baixa ($caso, $mv mV) → para o robô e devolve a task', async ({ mv }) => {
             robotService.getByAddress.mockResolvedValue(robo({ taskId: 'task-1' }));
 
-            await service.onAdvertisement(anuncio('B1', 2900, 0));
+            await service.onAdvertisement(anuncio('B1', mv, 0));
 
             expect(robotService.stop).toHaveBeenCalled();
             expect(taskService.update).toHaveBeenCalledWith('task-1', { status: TaskStatus.Pending });
+        });
+
+        it('bateria logo acima do limite (953 mV) → segue a task', async () => {
+            robotService.getByAddress.mockResolvedValue(robo({ taskId: 'task-1' }));
+            taskService.getOneTaskWithWaypoints.mockResolvedValue(task(3));
+
+            await service.onAdvertisement(anuncio('B1', 953, 0));
+
+            expect(robotService.stop).not.toHaveBeenCalled();
+            expect(taskService.update).not.toHaveBeenCalled();
         });
 
         it('passou do último ponto → conclui a task', async () => {
