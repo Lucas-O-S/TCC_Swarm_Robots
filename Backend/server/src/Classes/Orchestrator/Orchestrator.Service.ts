@@ -12,6 +12,8 @@ import { RobotStatus } from "src/Enums/RobotStatus.enum";
 import { orchestratorConfig } from "src/config/orchestrator.config";
 import { MAX_WAYPOINTS } from "../Robots/DTO/waypoints.dto";
 import { SwarmService } from "../Swarm/Swarm.Service";
+import { ScenarioService } from "../Scenario/Scenario.Service";
+import { ScenarioModel } from "src/Model/Scenario.Model";
 
 
 @Injectable()
@@ -19,8 +21,18 @@ export class OrchestratorService implements OnModuleInit {
 
     private RUN_TIME = 5000;
     
-    /** Limiar de bateria baixa, em Volts. O protocolo manda mV; convertemos ao comparar. */
-    private LOW_BATTERY_VOLTS = 3.0;
+    /** Faixa medida no robô real: <= 0,45 V conta como 0%, >= 2,96 V como 100%. */
+    private readonly BATTERY_EMPTY_VOLTS = 0.45;
+    private readonly BATTERY_FULL_VOLTS = 2.96;
+    private readonly LOW_BATTERY_PCT = 20;
+
+    /**
+     * Limiar de bateria baixa, em Volts: 20% da faixa (0,952 V), arredondado
+     * no mV. O protocolo manda mV; convertemos ao comparar.
+     */
+    private LOW_BATTERY_VOLTS = Math.round(
+        (this.BATTERY_EMPTY_VOLTS + (this.LOW_BATTERY_PCT / 100) * (this.BATTERY_FULL_VOLTS - this.BATTERY_EMPTY_VOLTS)) * 1000,
+    ) / 1000;
 
     /**
      * Advertisement igual ao último conferido (mesmo waypoint_idx e mesma
@@ -41,7 +53,8 @@ export class OrchestratorService implements OnModuleInit {
     constructor(
         private readonly taskService: TaskService,
         private readonly robotService: RobotService,
-        private readonly swarmService: SwarmService
+        private readonly swarmService: SwarmService,
+        private readonly scenarioService: ScenarioService
     ) { }
 
 
@@ -94,7 +107,13 @@ export class OrchestratorService implements OnModuleInit {
 
         const tasksAssigned : TaskModel[] = [];
 
+        // Mapa de cada gateway, lido uma vez por rodada.
+        const scenarios = new Map<string, ScenarioModel | null>();
+
         for (const task of pendingTasks) {
+
+            if (freeRobots.length === 0)
+                break;
 
             // Task que não pode ser entregue (ver taskRejection) é pulada sem
             // gastar um robô.
@@ -102,10 +121,17 @@ export class OrchestratorService implements OnModuleInit {
                 continue;
             }
 
-            const robot = freeRobots.pop() ?? null;
+            // Só robô do gateway da task (os pontos são do referencial dele).
+            const index = freeRobots.findLastIndex(robot => robot.gatewayId === task.gatewayId);
 
-            if (!robot)
-                break;
+            if (index < 0)
+                continue;
+
+            if (await this.areaRejection(task, scenarios)) {
+                continue;
+            }
+
+            const [robot] = freeRobots.splice(index, 1);
             
             const sent = await this.sendCommandToRobot(robot, task);
 
@@ -171,6 +197,16 @@ export class OrchestratorService implements OnModuleInit {
             throw taskError;
         }
 
+        if (robot.gatewayId !== task.gatewayId) {
+            throw new ConflictException(`Robô ${robot.address} não é do gateway da task ${task.uuid}`);
+        }
+
+        const areaError = await this.areaRejection(task);
+
+        if (areaError) {
+            throw areaError;
+        }
+
         const sent = await this.sendCommandToRobot(robot, task);
 
         if (!sent) {
@@ -189,9 +225,7 @@ export class OrchestratorService implements OnModuleInit {
                 Command.Waypoints,
                 {
                     threshold: robot.waypointsThreshold,
-                    waypoints: task.waypoints
-                        .sort((a, b) => a.orderIndex - b.orderIndex)
-                        .map(wp => ({ x: wp.x, y: wp.y }))
+                    waypoints: OrchestratorService.route(task)
                 }
             );
             return true;
@@ -240,7 +274,7 @@ export class OrchestratorService implements OnModuleInit {
     /** Por que esta task não pode ser entregue (null = pode). */
     private taskRejection(task: TaskModel): HttpException | null {
 
-        // Sem pontos não há o que mandar (ex.: a "Tarefa padrão" do seed).
+        // Sem pontos não há o que mandar (o DTO já exige pelo menos um; defesa).
         if (!task.waypoints?.length) {
             return new BadRequestException(`Task ${task.uuid} não tem waypoints`);
         }
@@ -260,6 +294,35 @@ export class OrchestratorService implements OnModuleInit {
         }
 
         return null;
+    }
+
+    /**
+     * A área do mapa pode ter mudado depois que a task foi salva (recalibrou):
+     * confere os pontos contra a área atual do gateway da task (null = pode).
+     * `scenarios` guarda o mapa de cada gateway durante uma rodada.
+     */
+    private async areaRejection(task: TaskModel, scenarios = new Map<string, ScenarioModel | null>()): Promise<HttpException | null> {
+
+        if (!scenarios.has(task.gatewayId)) {
+            scenarios.set(task.gatewayId, await this.scenarioService.findByGateway(task.gatewayId));
+        }
+
+        const scenario = scenarios.get(task.gatewayId) ?? null;
+
+        if (!scenario) {
+            return new ConflictException(`O gateway da task ${task.uuid} ainda não tem mapa (a borda não mandou área)`);
+        }
+
+        const problem = ScenarioService.pointOutside(scenario, OrchestratorService.route(task));
+
+        return problem ? new BadRequestException(`Task ${task.uuid}: ${problem}`) : null;
+    }
+
+    /** Pontos da task na ordem do trajeto. */
+    private static route(task: TaskModel): { x: number; y: number }[] {
+        return [...task.waypoints]
+            .sort((a, b) => a.orderIndex - b.orderIndex)
+            .map(wp => ({ x: wp.x, y: wp.y }));
     }
 
     async handleRobotLost(payload: {address : string}) : Promise<void>{

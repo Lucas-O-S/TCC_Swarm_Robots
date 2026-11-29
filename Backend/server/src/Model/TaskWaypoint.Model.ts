@@ -5,7 +5,8 @@ import { TaskModel } from "./Task.Model";
 /**
  * Um ponto do trajeto de uma Task (tabela `task_waypoints`). Uma Task tem
  * vários, na ordem definida por `orderIndex`. É o "conteúdo de missão" que o
- * Orchestrator vai mandar pro robô como waypoints. Coordenadas LH2 em mm.
+ * Orchestrator vai mandar pro robô como waypoints. Coordenadas LH2 em mm
+ * absolutos (mesmo referencial do robô e do mapa do gateway da task).
  */
 @Table({ tableName: "task_waypoints", underscored: true, paranoid: true })
 export class TaskWaypointModel extends BaseModel<TaskWaypointModel> {

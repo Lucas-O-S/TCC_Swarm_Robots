@@ -11,13 +11,14 @@ import { TaskSchema } from './Schema/Task.Schema';
 /**
  * GET /, GET /:uuid, DELETE /:uuid vêm do BaseController como estão.
  * create/update são sobrescritos só pra trocar `Partial<T>` pelo DTO
- * concreto - ver comentário no BaseController.
+ * concreto - ver comentário no BaseController. O body leva `WaypointDto[]`,
+ * não `TaskWaypointModel[]`, por isso o `D = TaskCreateDto` (igual Scenario).
  */
 @Controller('tasks')
 @ApiTags('Tasks')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
-export class TaskController extends BaseController<TaskModel> {
+export class TaskController extends BaseController<TaskModel, TaskCreateDto> {
 
     constructor(taskService: TaskService) {
         super(taskService);
