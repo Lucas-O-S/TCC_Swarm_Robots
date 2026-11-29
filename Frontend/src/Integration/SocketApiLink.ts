@@ -7,11 +7,13 @@ import {
   robotUpdateEventDtoSchema,
   robotUpdatesEventDtoSchema,
 } from '../dto/robot.socket.dto';
+import { scenarioUpdatedEventDtoSchema } from '../dto/scenario.dto';
 import type { RobotControlMode } from '../enums/RobotControlMode.enum';
 import type { RobotStatus } from '../enums/RobotStatus.enum';
 import { SocketEvents } from '../enums/SocketEvents.enum';
 import { RobotMapper } from '../mapper/Robot.Mapper';
 import { RobotTelemetryMapper } from '../mapper/RobotTelemetry.Mapper';
+import { ScenarioMapper } from '../mapper/Scenario.Mapper';
 import type { RgbColorModel } from '../model/SimRobot.Model';
 import type { Vec2Model } from '../model/SimWorld.Model';
 import { OrchestratorService } from '../services/Orchestrator.Service';
@@ -69,6 +71,9 @@ export class SocketApiLink implements ApiLink {
     );
     this.listen(SocketEvents.RobotNew, robotNewEventDtoSchema, (dto) =>
       this.eventCb?.({ kind: SocketEvents.RobotNew, robot: RobotMapper.fromDto(dto.robot) }),
+    );
+    this.listen(SocketEvents.ScenarioUpdated, scenarioUpdatedEventDtoSchema, (dto) =>
+      this.eventCb?.({ kind: SocketEvents.ScenarioUpdated, scenario: ScenarioMapper.fromDto(dto.scenario) }),
     );
 
     return Promise.resolve();

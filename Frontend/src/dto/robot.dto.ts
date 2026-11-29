@@ -16,7 +16,6 @@ export const robotDtoSchema = z.object({
   address: z.string(),
   name: z.string(),
   application: z.number(),
-  swarmId: z.string(),
   status: z.number(),
   mode: z.number(),
   calibrated: z.number(),
@@ -24,6 +23,8 @@ export const robotDtoSchema = z.object({
   waypointsThreshold: z.number(),
   lastSync: z.string(),
   taskId: z.string().uuid().nullable(),
+  /** Gateway que ouviu o robô por último (o backend preenche sozinho). */
+  gatewayId: z.string().uuid().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
   deletedAt: z.string().nullish(),

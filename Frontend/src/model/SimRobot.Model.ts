@@ -52,6 +52,14 @@ export interface SimMapRobotModel {
   waypoints: Vec2Model[];
   waypointIdx: number;
   loop: boolean;
+  /**
+   * Só no Visualizador: `outside` = fora da área do mapa (desenhado na posição
+   * real, com alerta); `stale` = sem leitura da LH2 (desenhado esmaecido na
+   * última pose conhecida).
+   */
+  alert?: 'outside' | 'stale';
+  /** Texto extra no tooltip do marcador (ex.: "sem leitura da LH2 há 12 s"). */
+  note?: string;
 }
 
 /** Linha da lista de robôs do menu da Simulação (vira cartão no `SimRobotList`). */

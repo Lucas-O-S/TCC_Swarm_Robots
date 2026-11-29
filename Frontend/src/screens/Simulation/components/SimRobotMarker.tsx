@@ -23,6 +23,8 @@ interface SimRobotMarkerProps {
 // quando um CMD_RGB_LED está aceso; fora da rede ou sem bateria fica
 // esmaecido. Seta no rumo (theta). Quando está em cima de um waypoint o clique vai pro
 // ponto (`hitPriority` menor), pra dar pra arrastar a rota sem pegar o robô.
+// No Visualizador, `alert` muda o visual: fora da área ganha contorno de
+// alerta; sem leitura da LH2 fica bem apagado (é a última pose conhecida).
 export function SimRobotMarker({ robot, scale, editable, onMove, onRemove }: SimRobotMarkerProps) {
   const half = ROBOT_SIZE / 2;
   const center = toPx(scale, { x: robot.x, y: robot.y });
@@ -41,6 +43,7 @@ export function SimRobotMarker({ robot, scale, editable, onMove, onRemove }: Sim
 
 
   const fill = SimRobotMapper.displayColor(robot);
+  const alertClass = robot.alert === 'outside' ? styles.robotOutside : robot.alert === 'stale' ? styles.robotStale : '';
 
   return (
     <Robot
@@ -48,8 +51,8 @@ export function SimRobotMarker({ robot, scale, editable, onMove, onRemove }: Sim
       status={robot.status}
       direction={thetaToDirection(robot.theta)}
       selected={selected}
-      className={`${editable ? styles.draggable : ''} ${robot.status !== RobotStatus.Active ? styles.robotOff : ''}`}
-      title={`${robot.label} · ${robot.address}`}
+      className={`${editable ? styles.draggable : ''} ${robot.status !== RobotStatus.Active ? styles.robotOff : ''} ${alertClass}`}
+      title={`${robot.label} · ${robot.address}${robot.note ? ` · ${robot.note}` : ''}`}
       style={{
         position: 'absolute',
         left: renderX + half,

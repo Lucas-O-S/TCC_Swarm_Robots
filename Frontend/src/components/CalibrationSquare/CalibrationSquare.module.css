@@ -1,0 +1,6 @@
+.square {
+  position: absolute;
+  border: 2px dashed #2f6fed;
+  border-radius: 2px;
+  pointer-events: none;
+}

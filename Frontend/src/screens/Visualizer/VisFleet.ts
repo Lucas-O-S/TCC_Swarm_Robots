@@ -16,7 +16,7 @@ import type { TweenPose } from './PoseTween';
 const keyOf = VisRobotMapper.key;
 
 function newEntry(robot: RobotModel): VisRobotModel {
-  return { robot, telemetry: null, receivedAt: null, theta: 0, rgb: null, route: null };
+  return { robot, telemetry: null, receivedAt: null, positionAt: null, theta: 0, rgb: null, route: null };
 }
 
 // A frota como a API mostra, fora do React — o papel do SimWorld +
@@ -133,9 +133,9 @@ export class VisFleet {
     if (v.telemetry && telemetry.updatedAt.getTime() < v.telemetry.updatedAt.getTime()) return true;
 
     const theta = VisRobotMapper.thetaFromDirection(telemetry.position?.direction ?? null) ?? v.theta;
-    this.robotMap.set(k, { ...v, telemetry, receivedAt, theta });
-
     const pos = VisRobotMapper.position(telemetry);
+    this.robotMap.set(k, { ...v, telemetry, receivedAt, theta, positionAt: pos ? receivedAt : v.positionAt });
+
     if (pos) {
       pushTrailPoint(this.trailMap, v.robot.address, pos);
       this.tween.push(k, { ...pos, theta }, Date.now());

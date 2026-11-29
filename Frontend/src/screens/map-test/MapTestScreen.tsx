@@ -16,6 +16,12 @@ const CELL_SIZE = 32;
 const MOCK_MAP: MapModel = {
   scenario: {
     uuid: null,
+    gatewayId: null,
+    areaX: 0,
+    areaY: 0,
+    areaSource: null,
+    calibration: null,
+    needsReview: false,
     name: 'Cenário de teste',
     description: 'Mock local só pra validar Map + Obstacle',
     sizeX: 10,

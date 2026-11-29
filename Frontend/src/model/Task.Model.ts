@@ -23,6 +23,8 @@ export interface TaskModel {
   name: string;
   priority: number;
   status: TaskStatus;
+  /** Gateway (mapa) da task: os pontos são mm absolutos no referencial dele (`null` só nas tasks mock da Simulação). */
+  gatewayId: string | null;
   waypoints: TaskWaypointModel[];
   robots: TaskRobotSummaryModel[];
   isDeleted: boolean;
@@ -33,7 +35,11 @@ export interface TaskInput {
   name: string;
   /** Quanto menor, mais prioritária. Default 0 no backend. */
   priority?: number;
+  /** Gateway do mapa em que a rota foi desenhada. */
+  gatewayId: string;
+  /** Trajeto na ordem, em mm absolutos (dentro da área do mapa). */
+  waypoints: { x: number; y: number }[];
 }
 
-/** Edição parcial (`PUT /tasks/:uuid`). */
-export type TaskUpdateInput = Partial<TaskInput>;
+/** Edição parcial (`PUT /tasks/:uuid`). A task não troca de gateway; `waypoints` substitui o trajeto. */
+export type TaskUpdateInput = Partial<Omit<TaskInput, 'gatewayId'>>;
