@@ -286,11 +286,23 @@ Onde fica cada peça:
   28/11, igual no Construtor e no TaskBuilder: `squareCells` no
   `<MapCanvas>`), pra o quadrado de 1,2 m aparecer quadrado. Obstáculos por
   célula e o quadrado da calibração tracejado (`CalibrationSquare`).
-  Telemetria e rotas ficam em mm ABSOLUTOS; a escala tem origem no canto da
-  área (`makeScale(cw, ch, { x: areaX, y: areaY })`, `toPx`/`fromPx` descontam
-  a origem), e o ponto de rota criado no mapa já sai absoluto
+  Telemetria e rotas ficam em mm ABSOLUTOS; a escala tem origem no canto do
+  mapa desenhado (`makeScale(cw, ch, origin)`, `toPx`/`fromPx` descontam a
+  origem), e o ponto de rota criado no mapa já sai absoluto
   (`cellPointToWorld(rect, origin)`). No celular o mapa passa da largura,
   igual ao Construtor e às Tarefas.
+- **Fora da área (28/11):** o mapa desenhado vai `AREA_FRAME_CELLS` (1 bloco)
+  além da área em cada lado, numa moldura hachurada (`AreaFrame`); o canto
+  do mapa desenhado é o da área menos a moldura, e o `VisualizerMap` desconta
+  a moldura antes de chamar `onCreate`. O `VisRobotMapper.toMap` não prende
+  mais o robô na beira: fora da área ele sai com `alert: 'outside'`
+  (contorno vermelho, na posição real); além da moldura, vira um selo
+  vermelho na beira (`OffMapMarker`, seta + distância até a área; clicar
+  seleciona o robô pra trazer no joystick). Sem leitura da LH2 (última
+  telemetria com `position: null`) é outro estado: `alert: 'stale'`, última
+  pose bem apagada e "sem LH2 há X s" na lista (`VisRobotModel.positionAt`).
+  A lista tem o selo vermelho "fora da área" com a distância no tooltip. A
+  rota avulsa continua presa dentro da área (`clampPointToArena`).
 - **Referencial:** o mesmo do firmware (ver "Unidades e referencial" na
   Simulação): a telemetria vai crua pro mapa e a rota avulsa vai crua pro
   robô. O `direction` do robô real é medido entre duas leituras da LH2 (pra

@@ -78,10 +78,12 @@ export function Visualizer() {
 
   const mapRobots: SimMapRobotModel[] = vis.robots.flatMap((v, i) => {
     const task = taskOf(v);
-    const robot = VisRobotMapper.toMap(v, i, arena, task ? TaskMapper.routePoints(task) : null, vis.shownPose(v.robot.address));
+    const robot = VisRobotMapper.toMap(v, i, arena, task ? TaskMapper.routePoints(task) : null, vis.shownPose(v.robot.address), vis.now);
     return robot ? [robot] : [];
   });
-  const rows = vis.robots.map((v, i) => VisRobotMapper.toRow(v, i, cenario ? arena : null, taskOf(v)?.name ?? null));
+  const rows = vis.robots.map((v, i) =>
+    VisRobotMapper.toRow(v, i, cenario ? arena : null, taskOf(v)?.name ?? null, vis.shownPose(v.robot.address), vis.now),
+  );
   const netRows = vis.robots.map((v, i) => VisRobotMapper.toNetRow(v, i, netStats.snapshot, vis.now));
 
   // ---- robô em foco (drawer + ferramenta Waypoint) — mesma regra da Simulação ----------

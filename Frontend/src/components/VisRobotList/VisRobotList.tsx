@@ -50,15 +50,20 @@ function toCard(robot: VisRobotRowModel): RobotCardData {
       <>
         <RobotStatusBadge status={robot.status} />
         {robot.taskName && <RobotTaskBadge name={robot.taskName} />}
+        {robot.staleS !== null && (
+          <Badge tone="muted" title="A última telemetria chegou sem posição da LH2: o mapa mostra a última pose conhecida, apagada">
+            sem LH2 há {robot.staleS} s
+          </Badge>
+        )}
         {robot.outside && (
-          <Badge tone="yellow" title="A posição do robô está fora da arena do cenário escolhido — o marcador fica na borda">
-            fora do mapa
+          <Badge tone="red" title={`O robô está fora da área do mapa, a ${robot.outsideMm} mm da beira — dá pra trazer de volta no joystick (modo Manual)`}>
+            fora da área
           </Badge>
         )}
       </>
     ),
     pose: robot.pose
-      ? `x=${robot.pose.x.toFixed(0)} y=${robot.pose.y.toFixed(0)} · ${robot.pose.thetaDeg.toFixed(0)}°`
+      ? `x=${robot.pose.x.toFixed(0)} y=${robot.pose.y.toFixed(0)} · ${robot.pose.thetaDeg.toFixed(0)}°${robot.staleS !== null ? ' (última)' : ''}`
       : robot.hasTelemetry
         ? 'sem localização'
         : 'sem telemetria',
