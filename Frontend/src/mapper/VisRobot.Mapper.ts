@@ -11,7 +11,10 @@ import { clamp } from '../screens/Simulation/Service/SimPhysics';
 import { RobotMapper } from './Robot.Mapper';
 import { SimRobotMapper } from './SimRobot.Mapper';
 
-interface ArenaSize {
+/** Área do mapa no mundo, em mm ABSOLUTOS do firmware: canto superior-esquerdo + tamanho. */
+interface ArenaRect {
+  x: number;
+  y: number;
   width: number;
   height: number;
 }
@@ -41,14 +44,15 @@ function key(address: string): string {
   return address.toLowerCase();
 }
 
-function isOutside(p: Vec2Model, arena: ArenaSize): boolean {
-  return p.x < 0 || p.y < 0 || p.x > arena.width || p.y > arena.height;
+function isOutside(p: Vec2Model, arena: ArenaRect): boolean {
+  return p.x < arena.x || p.y < arena.y || p.x > arena.x + arena.width || p.y > arena.y + arena.height;
 }
 
 // Traduz o robô do Visualizador (registro da API + telemetria) pros
 // formatos de tela: o do mapa (o mesmo SimMapRobotModel da Simulação, pra
-// reaproveitar o SimulationMap) e a linha da lista do menu. A telemetria já
-// vem no referencial do mapa (o do firmware): nada a converter.
+// reaproveitar o SimulationMap) e a linha da lista do menu. A telemetria fica
+// em mm absolutos do firmware: quem desloca pro canto da área é a escala do
+// mapa (`makeScale` com origem), nada a converter aqui.
 export const VisRobotMapper = {
   key,
   position,
@@ -65,7 +69,7 @@ export const VisRobotMapper = {
   toMap(
     v: VisRobotModel,
     index: number,
-    arena: ArenaSize,
+    arena: ArenaRect,
     taskPoints: Vec2Model[] | null,
     /** Pose suavizada (PoseTween) no lugar da última amostra crua. */
     shown: { x: number; y: number; theta: number } | null = null,
@@ -81,8 +85,8 @@ export const VisRobotMapper = {
       address: v.robot.address,
       label: SimRobotMapper.label(index),
       color: SimRobotMapper.color(index),
-      x: clamp(pos.x, 0, arena.width),
-      y: clamp(pos.y, 0, arena.height),
+      x: clamp(pos.x, arena.x, arena.x + arena.width),
+      y: clamp(pos.y, arena.y, arena.y + arena.height),
       theta: pos.theta,
       status: v.robot.status,
       rgb: v.rgb,
@@ -94,7 +98,7 @@ export const VisRobotMapper = {
   },
 
   /** Robô → linha da lista. Bateria da telemetria quando tem; senão a última gravada pela API. */
-  toRow(v: VisRobotModel, index: number, arena: ArenaSize | null, taskName: string | null): VisRobotRowModel {
+  toRow(v: VisRobotModel, index: number, arena: ArenaRect | null, taskName: string | null): VisRobotRowModel {
     const t = v.telemetry;
     const pos = position(t);
     return {

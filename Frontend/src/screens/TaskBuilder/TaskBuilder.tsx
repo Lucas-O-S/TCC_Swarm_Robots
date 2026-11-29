@@ -261,6 +261,7 @@ export function TaskBuilder() {
               mapModel={mapConfig}
               fitWidth
               maxHeight={maxMapHeight}
+              squareCells
               className={createTool ? styles.editableGrid : undefined}
               tool={tool}
               onToolChange={setTool}

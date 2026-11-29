@@ -38,3 +38,6 @@ export const scenarioDtoSchema = z.object({
 });
 
 export type ScenarioDto = z.infer<typeof scenarioDtoSchema>;
+
+/** Evento `scenario:updated` do socket: a borda mandou uma área nova para o mapa do gateway. */
+export const scenarioUpdatedEventDtoSchema = z.object({ scenario: scenarioDtoSchema });

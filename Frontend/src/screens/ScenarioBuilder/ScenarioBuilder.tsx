@@ -12,6 +12,7 @@ import { ObstacleIcon } from "../../components/MapToolButton/icons";
 import { SelectMapModal } from "../../components/SelectMapModal/SelectMapModal";
 import { ObstacleDrawer } from "../../components/ObstacleDrawer/ObstacleDrawer";
 import { Button } from "../../components/Button/Button";
+import { CalibrationSquare } from "../../components/CalibrationSquare/CalibrationSquare";
 import { ScenarioMapper } from "../../mapper/Scenario.Mapper";
 import { ScenarioService } from "../../services/Scenario.Service";
 import { createObstacleFromRect, fitInArea } from "./hooks/useObstacleEditor";
@@ -161,6 +162,7 @@ export function ScenarioBuilder() {
                         mapModel={mapConfig}
                         fitWidth
                         maxHeight={maxMapHeight}
+                        squareCells
                         className={obstacleTool ? styles.editableGrid : undefined}
                         tool={tool}
                         onToolChange={setTool}
@@ -194,16 +196,7 @@ export function ScenarioBuilder() {
                         {(cellWidth, cellHeight) => (
                             <>
                                 {scenario.calibration && (
-                                    <div
-                                        className={styles.calibration}
-                                        style={{
-                                            left: scenario.calibration.startPointX * cellWidth,
-                                            top: scenario.calibration.startPointY * cellHeight,
-                                            width: scenario.calibration.sizeX * cellWidth,
-                                            height: scenario.calibration.sizeY * cellHeight,
-                                        }}
-                                        title="Quadrado da calibração LH2"
-                                    />
+                                    <CalibrationSquare rect={scenario.calibration} cellWidth={cellWidth} cellHeight={cellHeight} />
                                 )}
                                 {scenario.obstacles.map((obstacle) => (
                                     <Obstacle

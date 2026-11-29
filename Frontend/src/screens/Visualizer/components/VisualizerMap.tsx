@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { MapCanvas } from '../../../components/MapCanvas/MapCanvas';
 import type { CellSelectRect } from '../../../components/MapCanvas/MapCanvas';
 import type { BaseTool } from '../../../components/MapViewport/MapViewport';
+import { CalibrationSquare } from '../../../components/CalibrationSquare/CalibrationSquare';
 import { Obstacle } from '../../../components/Obstacle/Obstacle';
 import type { MapElementsController } from '../../../hooks/useMapElements';
 import type { ElementBounds } from '../../../hooks/useSelectableElements';
@@ -13,9 +14,9 @@ import { makeScale } from '../../Simulation/hooks/useMapGeometry';
 import type { RouteDraft } from '../../Simulation/hooks/useRouteDraft';
 
 interface VisualizerMapProps {
-  /** Cenário pronto, no formato do Construtor: células, Y pra baixo. */
+  /** Mapa do gateway, no formato do Construtor: células a partir do canto da área, Y pra baixo. */
   cenario: ScenarioModel;
-  /** Robôs da API, em mm no referencial do firmware (Y pra baixo, o mesmo do grid). */
+  /** Robôs da API, em mm ABSOLUTOS do firmware (Y pra baixo, o mesmo do grid). */
   robots: SimMapRobotModel[];
   trails: ReadonlyMap<string, readonly Vec2Model[]>;
   focusAddress: string | null;
@@ -38,13 +39,13 @@ interface VisualizerMapProps {
 const noop = () => {};
 
 // Mapa do Visualizador. Os blocos funcionam como na tela de gerar mapa
-// (Construtor de Cenários e Tarefas): cenário em células, obstáculos por
-// célula e a célula esticando pra preencher a altura (fitWidth + maxHeight
-// no <MapCanvas>), diferente da Simulação, que trava a célula quadrada.
-// Por cima vai a camada de robôs da Simulação (SimRobotsLayer: robôs,
-// rastros, rotas e rascunho), com o que chega da API em mm convertido pra px
-// pela escala de cada eixo. Nada do mapa se edita aqui; só a rota avulsa
-// (laranja) é montada e arrastada.
+// (Construtor de Cenários e Tarefas): mapa em células a partir do canto da
+// área, obstáculos por célula e célula quadrada (`squareCells`: o mapa fica
+// na proporção do chão). Por cima vão o quadrado da calibração e a camada de
+// robôs da Simulação (SimRobotsLayer: robôs, rastros, rotas e rascunho), com
+// o que chega da API em mm absolutos convertido pra px pela escala com
+// origem no canto da área (`makeScale(..., origin)`). Nada do mapa se edita
+// aqui; só a rota avulsa (laranja) é montada e arrastada.
 export function VisualizerMap({
   cenario,
   robots,
@@ -71,6 +72,7 @@ export function VisualizerMap({
       rows={cenario.sizeY}
       fitWidth
       maxHeight={maxHeight}
+      squareCells
       elements={elements}
       className={className}
       tool={tool}
@@ -83,6 +85,8 @@ export function VisualizerMap({
     >
       {(cellWidth, cellHeight) => (
         <>
+          {cenario.calibration && <CalibrationSquare rect={cenario.calibration} cellWidth={cellWidth} cellHeight={cellHeight} />}
+
           {/* Sem id: só desenho, igual ao Construtor mas sem seleção/arrasto. */}
           {cenario.obstacles.map((o) => (
             <Obstacle
@@ -96,7 +100,7 @@ export function VisualizerMap({
           ))}
 
           <SimRobotsLayer
-            scale={makeScale(cellWidth, cellHeight)}
+            scale={makeScale(cellWidth, cellHeight, { x: cenario.areaX, y: cenario.areaY })}
             robots={robots}
             trails={trails}
             editable={false}

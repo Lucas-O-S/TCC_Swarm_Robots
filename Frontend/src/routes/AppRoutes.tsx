@@ -5,13 +5,10 @@ import { RequireAuth } from './RequireAuth';
 import { ScenarioBuilder } from '../screens/ScenarioBuilder/ScenarioBuilder';
 
 // Cada tela vira um chunk JS separado, baixado só quando a rota é
-// visitada — evita carregar tudo (inclusive a lib `mqtt`, que só a tela
-// de Simulação usa) junto no bundle principal que carrega no /login.
+// visitada — evita carregar tudo junto no bundle principal que carrega no
+// /login.
 const LoginScreen = lazy(() =>
   import('../screens/auth/LoginScreen').then((m) => ({ default: m.LoginScreen })),
-);
-const Simulation = lazy(() =>
-  import('../screens/Simulation/Simulation').then((m) => ({ default: m.Simulation })),
 );
 const Visualizer = lazy(() =>
   import('../screens/Visualizer/Visualizer').then((m) => ({ default: m.Visualizer })),
@@ -31,6 +28,12 @@ const TaskBuilder = lazy(() =>
 //
 // /dashboard e /mapa-teste sem acesso a pedido (2026-10-05): as telas
 // continuam em src/screens (dashboard, map-test), só sem rota e sem menu.
+//
+// /simulacao sem acesso a pedido (2026-11-28): com o mapa vindo da borda e os
+// robôs do gateway no Visualizador, a Simulação não faz mais sentido. A tela
+// continua em src/screens/Simulation (e as peças dela seguem usadas pelo
+// Visualizador); a rota só redireciona pro Visualizador, pra link salvo não
+// cair em página em branco.
 export function AppRoutes() {
   return (
     <BrowserRouter>
@@ -41,7 +44,7 @@ export function AppRoutes() {
 
           <Route element={<RequireAuth />}>
             <Route element={<AppLayout />}>
-              <Route path="/simulacao" element={<Simulation />} />
+              <Route path="/simulacao" element={<Navigate to="/visualizador" replace />} />
               <Route path="/visualizador" element={<Visualizer />} />
               <Route path="/ScenarioBuilder" element={<ScenarioBuilder />} />
               {/* Rota antiga (antes do rename Cenario -> Scenario): mantém links salvos funcionando. */}

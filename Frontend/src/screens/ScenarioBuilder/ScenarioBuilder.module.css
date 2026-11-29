@@ -73,14 +73,6 @@
   font-family: var(--font-mono);
 }
 
-/* Quadrado da calibração LH2: só referência para medir no chão. */
-.calibration {
-  position: absolute;
-  border: 2px dashed #2f6fed;
-  border-radius: 2px;
-  pointer-events: none;
-}
-
 .errorMessage {
   font-size: 13px;
   color: var(--color-red);
