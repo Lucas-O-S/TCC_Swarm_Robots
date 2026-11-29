@@ -21,6 +21,8 @@ export interface VisRobotModel {
   telemetry: RobotTelemetryModel | null;
   /** Quando a telemetria chegou neste navegador (ms, Date.now): base do "há X s", sem depender do relógio do servidor. */
   receivedAt: number | null;
+  /** Quando chegou a última telemetria COM posição (ms, Date.now): base do "sem leitura da LH2 há X s". */
+  positionAt: number | null;
   /** Rumo em rad (0 = +Y, horário — convenção do firmware), o último conhecido. */
   theta: number;
   rgb: RgbColorModel | null;
@@ -42,8 +44,12 @@ export interface VisRobotRowModel {
   onRoute: boolean;
   battery: number;
   pose: { x: number; y: number; thetaDeg: number } | null;
-  /** Posição fora da arena do cenário escolhido. */
+  /** Posição fora da área do mapa do gateway. */
   outside: boolean;
+  /** Distância (mm) da posição até a beira da área; 0 dentro. */
+  outsideMm: number;
+  /** Segundos sem leitura da LH2 (a última telemetria chegou sem posição); null = com leitura. */
+  staleS: number | null;
   waypointIdx: number | null;
   taskName: string | null;
 }

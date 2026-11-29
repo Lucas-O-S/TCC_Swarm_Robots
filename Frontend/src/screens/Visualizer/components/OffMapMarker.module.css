@@ -1,0 +1,25 @@
+.marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 2px solid;
+  border-radius: 999px;
+  background: var(--color-red);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.selected {
+  box-shadow: 0 0 0 2px var(--color-dark);
+}
+
+.arrow {
+  display: inline-block;
+}

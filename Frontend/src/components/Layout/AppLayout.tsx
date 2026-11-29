@@ -13,9 +13,9 @@ interface NavItem {
 // enquanto (só a estrutura de integração com o backend ficou). Devolver
 // aqui quando a tela voltar. "Tarefas" voltou como TaskBuilder.
 // "Mapa & Conexão" (/dashboard) e "Teste Mapa" (/mapa-teste) sem acesso a
-// pedido (2026-10-05); as telas continuam no projeto.
+// pedido (2026-10-05); as telas continuam no projeto. "Simulação"
+// (/simulacao) sem acesso a pedido (2026-11-28), pelo mesmo jeito.
 const NAV_ITEMS: NavItem[] = [
-  { to: '/simulacao', label: 'Simulação' },
   { to: '/visualizador', label: 'Visualizador' },
   { to: '/ScenarioBuilder', label: 'Construtor de Cenários' },
   { to: '/TaskBuilder', label: 'Tarefas' },

@@ -35,8 +35,8 @@ export function useLogin() {
         return;
       }
       console.log('[login] ok', { url, elapsedMs });
-      // /dashboard está sem rota (dev-front, 2026-10-05): a tela inicial agora é a Simulação.
-      navigate('/simulacao');
+      // Tela inicial: o Visualizador (a Simulação ficou sem acesso em 2026-11-28).
+      navigate('/visualizador');
     } finally {
       setLoading(false);
     }

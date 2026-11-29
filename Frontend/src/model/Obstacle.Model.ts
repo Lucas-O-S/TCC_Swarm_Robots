@@ -1,4 +1,4 @@
-/** Obstáculo de um cenário. Tamanho e posição em **células** do grid. */
+/** Obstáculo de um cenário. Tamanho e posição em **células** do grid, a partir do canto da área (ver `ScenarioModel`). */
 
 export interface ObstacleModel  {
     /** Id estável na tela: o `uuid` do backend, ou um id local (`crypto.randomUUID()`) se ainda não foi salvo. */

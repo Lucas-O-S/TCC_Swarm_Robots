@@ -31,6 +31,18 @@
   opacity: 0.55;
 }
 
+/* Visualizador: robô fora da área do mapa (na moldura), na posição real. */
+.robotOutside {
+  outline: 3px solid var(--color-red);
+  outline-offset: 2px;
+}
+
+/* Visualizador: sem leitura da LH2 — última pose conhecida, bem apagada. */
+.robotStale {
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+
 .editableGrid {
   touch-action: none;
 }

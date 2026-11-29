@@ -10,26 +10,27 @@ import type { BaseTool } from '../../components/MapViewport/MapViewport';
 import { Menu } from '../../components/Menu/Menu';
 import { MenuColumns } from '../../components/MenuColumns/MenuColumns';
 import { NetStatsPanel } from '../../components/NetStatsPanel/NetStatsPanel';
-import { SelectReadyMapModal } from '../../components/SelectReadyMapModal/SelectReadyMapModal';
+import { SelectMapModal } from '../../components/SelectMapModal/SelectMapModal';
 import { TaskPanel } from '../../components/TaskPanel/TaskPanel';
 import { VisRobotDrawer } from '../../components/VisRobotDrawer/VisRobotDrawer';
 import { VisRobotList } from '../../components/VisRobotList/VisRobotList';
 import { VisualizerControls } from '../../components/VisualizerControls/VisualizerControls';
-import { CELL_MM, ROBOT_RADIUS_MM } from '../../Consts/SimulationConsts';
+import { ROBOT_RADIUS_MM } from '../../Consts/SimulationConsts';
 import { RobotControlMode } from '../../enums/RobotControlMode.enum';
 import { TaskStatus } from '../../enums/TaskStatus.enum';
 import { MapElementsProvider, useMapElementsState } from '../../hooks/useMapElements';
 import { ORCHESTRATOR_RUN_S } from '../../Integration/LocalOrchestrator';
-import { SimScenarioMapper } from '../../mapper/SimScenario.Mapper';
+import { ScenarioMapper } from '../../mapper/Scenario.Mapper';
 import { SimRobotMapper } from '../../mapper/SimRobot.Mapper';
 import { TaskMapper } from '../../mapper/Task.Mapper';
 import { VisRobotMapper } from '../../mapper/VisRobot.Mapper';
+import type { ScenarioModel } from '../../model/Scenario.Model';
 import type { SimMapRobotModel } from '../../model/SimRobot.Model';
 import type { SimObstacleModel, Vec2Model } from '../../model/SimWorld.Model';
 import type { VisRobotModel } from '../../model/VisRobot.Model';
 import { collidesAny } from '../Simulation/Service/SimPhysics';
 import { DraftPointPreview } from '../Simulation/components/SimRobotsLayer';
-import { cellPointToWorld, clampPointToArena } from '../Simulation/hooks/useMapGeometry';
+import { cellPointToWorld, cellRectToWorld, clampPointToArena } from '../Simulation/hooks/useMapGeometry';
 import { POINT_IN_OBSTACLE_NOTICE, routeToolTitle, useRouteDraft } from '../Simulation/hooks/useRouteDraft';
 import { useStickyFocus } from '../Simulation/hooks/useSimSelection';
 import mapStyles from '../Simulation/components/SimulationMap.module.css';
@@ -42,14 +43,12 @@ type Tool = BaseTool | 'waypoint';
 // Tela do Visualizador — parecida com a Simulação e montada com as mesmas
 // peças (MapMenuLayout, HeaderBar, camada de robôs do mapa, lista de robôs,
 // painel de tarefas, log e as seções do drawer do robô), mas sem
-// customização nenhuma e sem simular nada: roda ligada na rede, só com
-// cenário pronto (por enquanto o mapa mock) e só com os robôs que vierem da
-// API, que dá pra acompanhar e comandar do mesmo jeito que na Simulação
-// (modo, joystick, rota avulsa, tarefa no Semi-auto, LED). Os blocos do
-// mapa seguem a tela de gerar mapa (ver VisualizerMap).
-//
-// A conexão com a API ainda não existe: o useVisualizer usa o
-// DisconnectedApiLink, então a tela abre só com o mapa e sem robôs.
+// customização nenhuma e sem simular nada: roda ligada na rede, no mapa de um
+// gateway (criado pela borda com a área real) e só com os robôs e as tarefas
+// desse gateway, que dá pra acompanhar e comandar do mesmo jeito que na
+// Simulação (modo, joystick, rota avulsa, tarefa no Semi-auto, LED). O mapa
+// fica na proporção do chão (célula quadrada, ver VisualizerMap) e troca
+// sozinho quando a borda manda uma área nova.
 export function Visualizer() {
   const vis = useVisualizer();
   const netStats = useNetStats(vis.net, vis.now);
@@ -64,13 +63,13 @@ export function Visualizer() {
   const [previewTaskId, setPreviewTaskId] = useState<string | null>(null);
 
   const cenario = vis.cenario;
-  // O cenário é em células (formato do Construtor); a telemetria é em mm. A
-  // arena e os obstáculos em mm servem pra encaixar ponto de rota e avisar
+  // O mapa é em células a partir do canto da área; a telemetria e as rotas
+  // são mm ABSOLUTOS do firmware. A arena (canto + tamanho em mm) e os
+  // obstáculos em mm absolutos servem pra encaixar ponto de rota e avisar
   // quando ele cai numa barreira.
-  const arena = cenario ? { width: cenario.sizeX * CELL_MM, height: cenario.sizeY * CELL_MM } : { width: CELL_MM, height: CELL_MM };
-  const obstacles: SimObstacleModel[] = cenario
-    ? SimScenarioMapper.fromMap({ scenario: cenario, robots: [] }).obstacles.map((o) => ({ id: o.id, x: o.x_mm, y: o.y_mm, w: o.w_mm, h: o.h_mm }))
-    : [];
+  const origin = cenario ? { x: cenario.areaX, y: cenario.areaY } : { x: 0, y: 0 };
+  const arena = cenario ? { ...origin, ...ScenarioMapper.areaSizeMm(cenario) } : { ...origin, width: 0, height: 0 };
+  const obstacles: SimObstacleModel[] = (cenario?.obstacles ?? []).map((o) => ({ id: o.id, ...cellRectToWorld(o, origin) }));
   const connected = vis.link.status === 'connected';
   const clampPoint = (p: Vec2Model) => clampPointToArena(p, arena);
 
@@ -79,10 +78,12 @@ export function Visualizer() {
 
   const mapRobots: SimMapRobotModel[] = vis.robots.flatMap((v, i) => {
     const task = taskOf(v);
-    const robot = VisRobotMapper.toMap(v, i, arena, task ? TaskMapper.routePoints(task) : null, vis.shownPose(v.robot.address));
+    const robot = VisRobotMapper.toMap(v, i, arena, task ? TaskMapper.routePoints(task) : null, vis.shownPose(v.robot.address), vis.now);
     return robot ? [robot] : [];
   });
-  const rows = vis.robots.map((v, i) => VisRobotMapper.toRow(v, i, cenario ? arena : null, taskOf(v)?.name ?? null));
+  const rows = vis.robots.map((v, i) =>
+    VisRobotMapper.toRow(v, i, cenario ? arena : null, taskOf(v)?.name ?? null, vis.shownPose(v.robot.address), vis.now),
+  );
   const netRows = vis.robots.map((v, i) => VisRobotMapper.toNetRow(v, i, netStats.snapshot, vis.now));
 
   // ---- robô em foco (drawer + ferramenta Waypoint) — mesma regra da Simulação ----------
@@ -97,19 +98,19 @@ export function Visualizer() {
 
   // ---- helpers ------------------------------------------------------------------------
 
-  function pickMockScenario() {
+  function handleSelectScenario(scenario: ScenarioModel) {
     selection.clearSelection();
     setTool('move');
     routeDraft.clear();
     setPreviewTaskId(null);
     setNotice(null);
-    vis.loadMockScenario();
+    vis.openScenario(scenario);
     setPickerOpen(false);
   }
 
   function handleCreate(rect: CellSelectRect) {
     if (tool !== 'waypoint' || !canDraftForRobot || !focusAddress) return;
-    const p = clampPoint(cellPointToWorld(rect));
+    const p = clampPoint(cellPointToWorld(rect, origin));
     setNotice(collidesAny(p, ROBOT_RADIUS_MM, obstacles) ? { kind: 'error', text: POINT_IN_OBSTACLE_NOTICE } : null);
     routeDraft.add(focusAddress, p);
   }
@@ -197,16 +198,21 @@ export function Visualizer() {
   const pending = vis.tasks.filter((t) => t.status === TaskStatus.Pending).length;
   const running = vis.tasks.filter((t) => t.status === TaskStatus.InProgress).length;
 
+  // Aviso da área mudada (needsReview) quando não há outro aviso na frente.
+  const reviewNotice: Notice | null = cenario?.needsReview
+    ? { kind: 'info', text: 'A área do mapa mudou depois que os obstáculos foram desenhados: revise-os no Construtor de Cenários.' }
+    : null;
+
   const header = (
     <VisualizerControls
       scenarioName={cenario?.name ?? ''}
-      size={cenario ? { cols: cenario.sizeX, rows: cenario.sizeY } : null}
+      size={cenario ? ScenarioMapper.areaSizeMm(cenario) : null}
       obstacleCount={obstacles.length}
       onChangeScenario={() => setPickerOpen(true)}
       link={vis.link}
       robotCount={vis.robots.length}
       fleetSummary={SimRobotMapper.statusSummary(vis.robots.map((v) => v.robot.status))}
-      notice={notice}
+      notice={notice ?? reviewNotice}
     />
   );
 
@@ -222,8 +228,8 @@ export function Visualizer() {
           summary={`${pending} pendente(s) · ${running} em andamento · fila do backend a cada ${ORCHESTRATOR_RUN_S} s`}
           summaryTitle={`O orquestrador do backend distribui a fila a cada ${ORCHESTRATOR_RUN_S} s`}
           summaryTone={connected ? 'on' : 'off'}
-          hint="Vêm da API (GET /tasks). Clique numa pra ver a rota no mapa; pra atribuir, abra um robô em Semi-auto."
-          emptyText={connected ? 'Nenhuma tarefa na API.' : 'Sem tarefas: elas vêm da API, que está sem conexão.'}
+          hint="Tarefas deste gateway (GET /tasks). Clique numa pra ver a rota no mapa; pra atribuir, abra um robô em Semi-auto."
+          emptyText={connected ? 'Nenhuma tarefa deste gateway.' : 'Sem tarefas: elas vêm da API, que está sem conexão.'}
           robotOf={(t) => robotOfTask(t.uuid)}
           selectedId={previewTaskId}
           onSelect={setPreviewTaskId}
@@ -249,17 +255,13 @@ export function Visualizer() {
 
   return (
     <MapElementsProvider value={selection}>
-      <SelectReadyMapModal
+      <SelectMapModal
         open={pickerOpen || !cenario}
         closable={!!cenario}
         onClose={() => setPickerOpen(false)}
-        title="Selecionar cenário do visualizador"
-        description="O visualizador não monta nem edita cenário: escolha um pronto (arena e barreiras). Os robôs vêm só da API."
-        savedTitle="Cenários salvos"
-        savedEmptyText="Nenhum cenário disponível — a API ainda não tem rota de cenários."
-        savedButtonLabel="Selecionar cenário"
-        mockText="O mapa fixo do Construtor de Cenários (12×10 blocos, 2 obstáculos), sem robôs — eles aparecem conforme a API manda."
-        onSelectMock={pickMockScenario}
+        title="Escolher mapa do visualizador"
+        description="Cada gateway tem um mapa, criado pela borda com a área real. A tela mostra só os robôs e as tarefas do gateway escolhido."
+        onSelect={handleSelectScenario}
       />
 
       <MapMenuLayout header={header} menu={menu} stickyMap>

@@ -11,7 +11,10 @@
  *   - robot:status → `{ address, status }`, quando o status muda por
  *     silêncio (5 s → Inactive, 60 s → Lost), sem pacote novo;
  *   - robot:new → `{ robot }`, quando o auto-cadastro cria o robô (o
- *     RobotModel inteiro, mesmo formato do GET /robots).
+ *     RobotModel inteiro, mesmo formato do GET /robots);
+ *   - scenario:updated → `{ scenario }`, quando a borda manda uma área nova
+ *     para o mapa de um gateway (o ScenarioModel inteiro, formato do
+ *     GET /scenarios/:uuid).
  *
  * Objeto `as const` em vez de `enum` — ver nota em `RobotStatus.enum.ts`.
  */
@@ -21,6 +24,7 @@ export const SocketEvents = {
   RobotUpdates: 'robot:updates',
   RobotStatus: 'robot:status',
   RobotNew: 'robot:new',
+  ScenarioUpdated: 'scenario:updated',
 } as const;
 
 export type SocketEvents = (typeof SocketEvents)[keyof typeof SocketEvents];

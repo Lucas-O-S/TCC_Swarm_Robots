@@ -11,9 +11,14 @@ export const taskWaypointDtoSchema = z.object({
 export type TaskWaypointDto = z.infer<typeof taskWaypointDtoSchema>;
 
 /**
- * Formato de um ponto (`x`/`y` inteiros em mm) para quando o backend ganhar uma
- * rota de waypoints. HOJE NÃO É USADO: `POST/PUT /tasks` só aceitam `name` e
- * `priority` (ver `task.create.dto.ts`).
+ * Máximo de pontos que o firmware guarda (DB_MAX_WAYPOINTS no DotBot-firmware
+ * 1.23.0) — o backend recusa acima disso (`MAX_WAYPOINTS` em waypoints.dto.ts de lá).
+ */
+export const MAX_WAYPOINTS = 16;
+
+/**
+ * Um ponto do trajeto no corpo de `POST/PUT /tasks`: `x`/`y` inteiros em mm
+ * absolutos (o mesmo referencial do robô), dentro da área do mapa do gateway.
  */
 export const taskWaypointInputSchema = z.object({
   x: z.number().int().min(0, 'x deve ser no mínimo 0'),

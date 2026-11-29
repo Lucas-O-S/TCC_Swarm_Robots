@@ -38,6 +38,13 @@ interface MapCanvasProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'
   /** Com `fitWidth`, o mapa também preenche essa altura (px) por completo — a célula deixa de ser quadrada (vira retângulo) quando a proporção cols:rows não bate com largura:altura disponíveis. */
   maxHeight?: number;
   /**
+   * Com `fitWidth` + `maxHeight`: célula sempre quadrada (o maior quadrado que
+   * cabe na largura E na altura), em vez de esticar pra encher a altura. É o
+   * que mapa do chão real precisa: o quadrado de 1,2 m aparece quadrado e a
+   * seta do robô aponta pra onde ele anda.
+   */
+  squareCells?: boolean;
+  /**
    * Conteúdo posicionado sobre o grid (robôs, obstáculos...). Como função,
    * recebe o tamanho de célula (px) já calculado — necessário com
    * `fitWidth`, já que aí a célula não é conhecida por quem chama. Qualquer
@@ -98,6 +105,7 @@ export function MapCanvas({
   mapModel,
   fitWidth = false,
   maxHeight,
+  squareCells = false,
   children,
   tools,
   tool,
@@ -123,10 +131,21 @@ export function MapCanvas({
     return () => observer.disconnect();
   }, [fitWidth]);
 
-  const effectiveCellWidth =
-    fitWidth && containerWidth ? Math.max(1, Math.floor(containerWidth / effectiveCols)) : cellSize;
-  const effectiveCellHeight =
-    fitWidth && maxHeight ? Math.max(1, Math.floor(maxHeight / effectiveRows)) : effectiveCellWidth;
+  const fitCellWidth = fitWidth && containerWidth
+  ? Math.max(1, Math.floor(containerWidth / effectiveCols))
+  : cellSize;
+  
+  const fitCellHeight = fitWidth && maxHeight 
+    ? Math.max(1, Math.floor(maxHeight / effectiveRows)) 
+    : fitCellWidth;
+  
+    const effectiveCellWidth = squareCells
+      ? Math.min(fitCellWidth, fitCellHeight)
+      : fitCellWidth;
+  
+    const effectiveCellHeight = squareCells 
+      ? effectiveCellWidth 
+      : fitCellHeight;
 
   const mapWidth = effectiveCols * effectiveCellWidth;
   const mapHeight = effectiveRows * effectiveCellHeight;

@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 /**
  * Espelha `ObstacleModel` do backend (+ `BaseModel`), como vem aninhado em
- * `scenario.obstacles`. Tamanhos e posição em **milímetros**.
+ * `scenario.obstacles`. Tamanhos e posição em **milímetros absolutos** (o
+ * mesmo referencial do robô; `startPoint` = canto superior-esquerdo).
  * `description` é `allowNull` no banco, por isso `nullish`.
  */
 export const obstacleDtoSchema = z.object({
@@ -22,7 +23,7 @@ export const obstacleDtoSchema = z.object({
 export type ObstacleDto = z.infer<typeof obstacleDtoSchema>;
 
 /**
- * Obstáculo no CORPO de `POST/PUT /scenarios` (`ObstacleDto` do backend).
+ * Obstáculo no CORPO de `PUT /scenarios/:uuid` (`ObstacleDto` do backend), em mm absolutos.
  * Sem `uuid`/`scenarioId`: o backend preenche. Campos extras = 400
  * (`forbidNonWhitelisted`). Mesmas regras do `class-validator` de lá.
  */

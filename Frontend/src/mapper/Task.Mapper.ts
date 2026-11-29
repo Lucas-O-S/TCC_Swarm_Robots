@@ -13,6 +13,7 @@ export const TaskMapper = {
       name: dto.name,
       priority: dto.priority,
       status: dto.status as TaskModel['status'],
+      gatewayId: dto.gatewayId,
       // Ordenado pelo `orderIndex`: a ordem do trajeto é o que importa, não a
       // ordem em que o banco devolveu as linhas.
       waypoints: (dto.waypoints ?? [])
@@ -30,10 +31,10 @@ export const TaskMapper = {
 
   // domínio -> API
   toCreateDto(input: TaskInput): TaskCreateRequest {
-    return compact({ name: input.name, priority: input.priority });
+    return compact({ name: input.name, priority: input.priority, gatewayId: input.gatewayId, waypoints: input.waypoints });
   },
 
   toUpdateDto(input: TaskUpdateInput): TaskUpdateRequest {
-    return compact({ name: input.name, priority: input.priority });
+    return compact({ name: input.name, priority: input.priority, waypoints: input.waypoints });
   },
 };

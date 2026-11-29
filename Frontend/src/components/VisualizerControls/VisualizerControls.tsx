@@ -22,8 +22,8 @@ const LINK_TONE: Record<ApiLinkStatus, StatusTone> = {
 
 interface VisualizerControlsProps {
   scenarioName: string;
-  /** Tamanho do cenário em blocos (null antes de escolher). */
-  size: { cols: number; rows: number } | null;
+  /** Tamanho da área do mapa em mm (null antes de escolher). */
+  size: { width: number; height: number } | null;
   obstacleCount: number;
   onChangeScenario: () => void;
   link: ApiLinkState;
@@ -35,7 +35,7 @@ interface VisualizerControlsProps {
 
 // Header do Visualizador (HeaderBar, o mesmo da Simulação), sem nada de
 // edição nem de simulação:
-//   1. cenário pronto (só leitura) + Trocar cenário | tamanho em blocos;
+//   1. mapa do gateway (só leitura) + Trocar mapa | tamanho da área em mm;
 //   2. conexão com a API | resumo da frota que a API enxerga.
 // Fora do ar, a mensagem do link aparece embaixo (hoje: conexão não implementada).
 export function VisualizerControls({
@@ -52,18 +52,18 @@ export function VisualizerControls({
     <HeaderBar>
       <HeaderRow>
         <HeaderGroup>
-          <HeaderLabel>Cenário</HeaderLabel>
+          <HeaderLabel>Mapa</HeaderLabel>
           <span className={styles.name} title={scenarioName}>
             {scenarioName || '—'}
           </span>
           <Button variant="outline" onClick={onChangeScenario}>
-            Trocar cenário
+            Trocar mapa
           </Button>
         </HeaderGroup>
 
         <HeaderGroup>
-          <StatusLine inline title="O visualizador não edita o cenário nem simula: só mostra e comanda os robôs da API">
-            {size ? `${size.cols}×${size.rows} blocos` : 'sem cenário'}
+          <StatusLine inline title="O visualizador não edita o mapa nem simula: só mostra e comanda os robôs do gateway">
+            {size ? `${size.width} × ${size.height} mm` : 'sem mapa'}
             <StatusSep />
             {obstacleCount} obstáculo(s)
             <StatusSep />

@@ -14,7 +14,6 @@ export interface RobotModel {
   address: string;
   name: string;
   application: RobotApplication;
-  swarmId: string;
   status: RobotStatus;
   mode: RobotControlMode;
   calibrated: number;
@@ -23,6 +22,8 @@ export interface RobotModel {
   waypointsThreshold: number;
   lastSync: Date;
   taskId: string | null;
+  /** Gateway que ouviu o robô por último; null até uma borda ouvi-lo. */
+  gatewayId: string | null;
   isDeleted: boolean;
 }
 
@@ -32,7 +33,6 @@ export interface RobotInput {
   name: string;
   application?: RobotApplication;
   mode?: RobotControlMode;
-  swarmId?: string;
   waypointsThreshold?: number;
   taskId?: string;
   status?: RobotStatus;
