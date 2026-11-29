@@ -2,6 +2,7 @@ import { Column, DataType, Default, HasMany, HasOne, Table } from "sequelize-typ
 import { BaseModel } from "./Base.Model";
 import { ScenarioModel } from "./Scenario.Model";
 import { RobotModel } from "./Robot.Model";
+import { TaskModel } from "./Task.Model";
 import { GatewayMode } from "src/Enums/GatewayMode.enum";
 
 /**
@@ -40,4 +41,8 @@ export class GatewayModel extends BaseModel<GatewayModel> {
     /** Robôs que este gateway ouviu por último. */
     @HasMany(() => RobotModel)
     robots: RobotModel[];
+
+    /** Tasks desenhadas no mapa deste gateway. */
+    @HasMany(() => TaskModel)
+    tasks: TaskModel[];
 }

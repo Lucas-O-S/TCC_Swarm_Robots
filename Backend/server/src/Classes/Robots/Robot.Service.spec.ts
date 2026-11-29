@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { RobotService } from './Robot.Service';
 import { RobotRepository } from './Robot.Repository';
 import { EdgeClient } from 'src/Classes/Edge/Edge.Client';
+import { ScenarioService } from 'src/Classes/Scenario/Scenario.Service';
 import { Command } from 'src/Enums/Command.enum';
 import { EventsCommands } from 'src/Enums/Events.Enum';
 import { RobotControlMode } from 'src/Enums/RobotControlMode.enum';
@@ -30,6 +31,7 @@ describe('RobotService', () => {
     };
     const edge = { sendCommand: jest.fn() };
     const events = { emit: jest.fn() };
+    const scenarios = { findByGateway: jest.fn() };
 
     beforeEach(async () => {
         jest.clearAllMocks();
@@ -44,6 +46,7 @@ describe('RobotService', () => {
                 { provide: RobotRepository, useValue: repository },
                 { provide: EdgeClient, useValue: edge },
                 { provide: EventEmitter2, useValue: events },
+                { provide: ScenarioService, useValue: scenarios },
             ],
         }).compile();
 
@@ -63,6 +66,47 @@ describe('RobotService', () => {
 
             await expect(service.sendCommand('FFFF', Command.RgbLed, {})).rejects.toBeInstanceOf(NotFoundException);
             expect(edge.sendCommand).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('waypoints contra a área do mapa do gateway do robô', () => {
+        // Área de 1,2 m com canto em (1000, 1000).
+        const mapa = { areaX: 1000, areaY: 1000, sizeX: 1200, sizeY: 1200 };
+        const rota = (x: number, y: number) => ({ threshold: 100, waypoints: [{ x: 1200, y: 1200 }, { x, y }] });
+
+        beforeEach(() => {
+            repository.getByAddress.mockResolvedValue({ ...robo, gatewayId: 'gw-1' });
+            scenarios.findByGateway.mockResolvedValue(mapa);
+        });
+
+        it('todos dentro (beira conta como dentro) → vai para a borda', async () => {
+            await service.sendCommand('AA01', Command.Waypoints, rota(2200, 2200));
+
+            expect(scenarios.findByGateway).toHaveBeenCalledWith('gw-1');
+            expect(edge.sendCommand).toHaveBeenCalled();
+        });
+
+        it('um ponto fora → 400 dizendo qual, e nada vai para a borda', async () => {
+            await expect(service.sendCommand('AA01', Command.Waypoints, rota(2400, 1500)))
+                .rejects.toThrow('Waypoint 2 (2400, 1500) fora da área do mapa (x 1000..2200, y 1000..2200 mm)');
+            expect(edge.sendCommand).not.toHaveBeenCalled();
+        });
+
+        it('robô sem gateway ou gateway sem mapa → sem área para conferir, segue', async () => {
+            repository.getByAddress.mockResolvedValue({ ...robo, gatewayId: null });
+            await service.sendCommand('AA01', Command.Waypoints, rota(9000, 9000));
+            expect(scenarios.findByGateway).not.toHaveBeenCalled();
+
+            repository.getByAddress.mockResolvedValue({ ...robo, gatewayId: 'gw-1' });
+            scenarios.findByGateway.mockResolvedValue(null);
+            await service.sendCommand('AA01', Command.Waypoints, rota(9000, 9000));
+
+            expect(edge.sendCommand).toHaveBeenCalledTimes(2);
+        });
+
+        it('outros comandos não consultam a área', async () => {
+            await service.sendCommand('AA01', Command.RgbLed, { red: 1, green: 2, blue: 3 });
+            expect(scenarios.findByGateway).not.toHaveBeenCalled();
         });
     });
 

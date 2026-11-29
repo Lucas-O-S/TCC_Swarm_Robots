@@ -140,6 +140,17 @@ NEGÓCIO do nosso sistema ficou em `Backend/server`.
   robô (vale o último gateway que ouviu, com log). Nunca vem da API (não está
   no DTO). Real ou simulado sai do `mode` do gateway; não há campo no robô.
   `swarmId` foi removido (ninguém lia).
+- Task e obstáculo no referencial do gateway (2026-11-28): tudo em mm
+  ABSOLUTOS, o mesmo número que o robô manda (área de 1,2 m com canto em
+  1000,1000 → caixa a 600 mm do canto fica em 1600,1600). `tasks.gateway_id`
+  NOT NULL; `POST /tasks` exige `gatewayId` + `waypoints` (1 a 16, na ordem) e
+  o `PUT` com `waypoints` troca o trajeto inteiro (gatewayId não muda). Ponto
+  fora da área do mapa do gateway → 400 (task e rota avulsa
+  `PUT /robots/:address/waypoints`; robô sem gateway ou gateway sem área não é
+  conferido). Obstáculo que não cabe inteiro na área → 400. O Orchestrator só
+  entrega a task para robô do mesmo gateway e reconfere os pontos contra a
+  área atual (pode ter recalibrado). As tasks de seed saíram do init.sql
+  (não têm gateway).
 
 **O que mudou na API**:
 - `RobotService.dispatch` → `EdgeClient.sendCommand` (era codec +

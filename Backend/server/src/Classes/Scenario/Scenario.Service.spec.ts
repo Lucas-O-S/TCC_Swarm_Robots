@@ -1,4 +1,4 @@
-import { NotFoundException } from "@nestjs/common";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { ScenarioAreaFields, ScenarioService } from "./Scenario.Service";
 import { ScenarioRepository } from "./Scenario.Repository";
@@ -75,13 +75,39 @@ describe("ScenarioService (cenário do gateway)", () => {
     });
 
     it("PUT com obstáculos desliga o aviso; sem obstáculos não mexe nele", async () => {
-        const obstacles = [{ name: "Caixa", sizeX: 200, sizeY: 200, startPointX: 0, startPointY: 0 }] as any;
+        repository.get.mockResolvedValue(existing);
+        // mm absolutos: caixa de 200 mm a 600 mm do canto da área (1000, 1000).
+        const obstacles = [{ name: "Caixa", sizeX: 200, sizeY: 200, startPointX: 1600, startPointY: 1600 }] as any;
 
         await service.update("sc-1", { obstacles });
         expect(repository.update).toHaveBeenLastCalledWith({ obstacles, needsReview: false }, "sc-1");
 
         await service.update("sc-1", { name: "Sala do lab" });
         expect(repository.update).toHaveBeenLastCalledWith({ name: "Sala do lab" }, "sc-1");
+    });
+
+    it("obstáculo que não cabe inteiro na área (mm absolutos) → 400 e nada é gravado", async () => {
+        repository.get.mockResolvedValue(existing);
+        const fora = (startPointX: number, startPointY: number) =>
+            [{ name: "Caixa", sizeX: 200, sizeY: 200, startPointX, startPointY }] as any;
+
+        // Relativo ao canto (600, 600) cai fora da área que começa em 1000.
+        await expect(service.update("sc-1", { obstacles: fora(600, 600) })).rejects.toThrow(BadRequestException);
+        // Passa da beira direita: 2100 + 200 > 2200.
+        await expect(service.update("sc-1", { obstacles: fora(2100, 1500) })).rejects.toThrow(
+            'Obstáculo "Caixa" em (2100, 1500), 200 × 200 mm, fora da área do mapa (x 1000..2200, y 1000..2200 mm)'
+        );
+        expect(repository.update).not.toHaveBeenCalled();
+
+        // Encostado na beira cabe.
+        await service.update("sc-1", { obstacles: fora(2000, 2000) });
+        expect(repository.update).toHaveBeenCalled();
+    });
+
+    it("pointOutside: primeiro ponto fora da área, com o número dele", () => {
+        expect(ScenarioService.pointOutside(existing as any, [{ x: 1000, y: 1000 }, { x: 2200, y: 2200 }])).toBeNull();
+        expect(ScenarioService.pointOutside(existing as any, [{ x: 1500, y: 1500 }, { x: 999, y: 1500 }]))
+            .toBe("Waypoint 2 (999, 1500) fora da área do mapa (x 1000..2200, y 1000..2200 mm)");
     });
 
     it("getByGateway: 404 enquanto a borda não mandou área", async () => {

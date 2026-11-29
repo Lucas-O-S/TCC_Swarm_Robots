@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { BaseService } from "src/Classes/Base/Base.Service";
 import { ScenarioModel } from "src/Model/Scenario.Model";
 import { ScenarioRepository } from "./Scenario.Repository";
@@ -8,6 +8,21 @@ export type ScenarioAreaFields = Pick<ScenarioModel,
     "sizeX" | "sizeY" | "areaSource" | "areaLayout" | "areaX" | "areaY"
     | "calibrationX" | "calibrationY" | "calibrationWidth" | "calibrationHeight"
     | "calibrationChannels" | "calibrationVersion" | "calibrationFile">;
+
+/** Ponto em mm absolutos (waypoint de task ou da rota avulsa). */
+export interface AreaPoint {
+    x: number;
+    y: number;
+}
+
+/** Retângulo de obstáculo em mm absolutos (startPoint = canto superior-esquerdo). */
+export interface AreaRect {
+    name?: string;
+    startPointX: number;
+    startPointY: number;
+    sizeX: number;
+    sizeY: number;
+}
 
 /**
  * CRUD básico (getOne/getAll/update/remove) vem do BaseService; os obstáculos
@@ -29,12 +44,64 @@ export class ScenarioService extends BaseService<ScenarioModel> {
         return scenario;
     }
 
+    /** Cenário do gateway ou null, sem 404 (para quem só confere a área). */
+    async findByGateway(gatewayId: string): Promise<ScenarioModel | null> {
+        return await this.scenarioRepository.getByGateway(gatewayId);
+    }
+
     /**
-     * Salvar os obstáculos (PUT com `obstacles`) conta como revisão: desliga o
-     * aviso de área mudada.
+     * Obstáculos são mm absolutos e precisam caber inteiros na área (400 se
+     * não). Salvar os obstáculos (PUT com `obstacles`) conta como revisão:
+     * desliga o aviso de área mudada.
      */
     async update(uuid: string, dto: Partial<ScenarioModel>): Promise<ScenarioModel> {
-        return await super.update(uuid, dto.obstacles !== undefined ? { ...dto, needsReview: false } : dto);
+        if (dto.obstacles === undefined) return await super.update(uuid, dto);
+
+        const problem = ScenarioService.obstacleOutside(await this.getOne(uuid), dto.obstacles);
+        if (problem) throw new BadRequestException(problem);
+
+        return await super.update(uuid, { ...dto, needsReview: false });
+    }
+
+    /**
+     * Primeiro ponto fora da área do cenário, já como mensagem (null = todos
+     * dentro). mm absolutos, os mesmos do robô; a beira da área conta como
+     * dentro.
+     */
+    static pointOutside(scenario: ScenarioModel, points: AreaPoint[], label = "Waypoint"): string | null {
+        const { x0, y0, x1, y1 } = ScenarioService.bounds(scenario);
+        const index = points.findIndex((p) => p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1);
+        if (index < 0) return null;
+
+        const { x, y } = points[index];
+        return `${label} ${index + 1} (${x}, ${y}) fora da área do mapa (${ScenarioService.describe(scenario)})`;
+    }
+
+    /** Primeiro obstáculo que não cabe inteiro na área, já como mensagem (null = todos cabem). */
+    static obstacleOutside(scenario: ScenarioModel, obstacles: AreaRect[]): string | null {
+        const { x0, y0, x1, y1 } = ScenarioService.bounds(scenario);
+        const bad = obstacles.find((o) =>
+            o.startPointX < x0 || o.startPointY < y0 || o.startPointX + o.sizeX > x1 || o.startPointY + o.sizeY > y1
+        );
+        if (!bad) return null;
+
+        return `Obstáculo "${bad.name ?? "?"}" em (${bad.startPointX}, ${bad.startPointY}), ${bad.sizeX} × ${bad.sizeY} mm, ` +
+            `fora da área do mapa (${ScenarioService.describe(scenario)})`;
+    }
+
+    private static bounds(scenario: ScenarioModel) {
+        return {
+            x0: scenario.areaX,
+            y0: scenario.areaY,
+            x1: scenario.areaX + scenario.sizeX,
+            y1: scenario.areaY + scenario.sizeY,
+        };
+    }
+
+    // "x 1000..2200, y 1000..2200 mm"
+    private static describe(scenario: ScenarioModel): string {
+        const { x0, y0, x1, y1 } = ScenarioService.bounds(scenario);
+        return `x ${x0}..${x1}, y ${y0}..${y1} mm`;
     }
 
     /**

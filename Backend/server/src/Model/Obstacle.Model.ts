@@ -4,6 +4,8 @@ import { ScenarioModel } from "./Scenario.Model";
 
 /**
  * Obstáculo dentro de um Scenario (tabela `obstacle`). Um Scenario tem vários.
+ * Tudo em mm absolutos, no mesmo referencial do robô: startPoint é o canto
+ * superior-esquerdo e o obstáculo inteiro fica dentro da área do cenário.
  */
 @Table({ tableName: "obstacle", underscored: true, paranoid: true })
 export class ObstacleModel extends BaseModel<ObstacleModel> {
