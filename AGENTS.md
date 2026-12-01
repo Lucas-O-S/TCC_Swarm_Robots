@@ -869,6 +869,15 @@ no PyDotBot 0.30.0 (`dotbot/calibration/ota.py`, `cli/swarm_lh2.py`,
   calibração/START), rotas `/v1/lh2/calibration/session*` (contrato no
   `Edge/README.md`). O `solve` grava o TOML schema 1 em `LH2_CALIBRATION_DIR`
   (default `~/.dotbot/calibrations`), carrega e força o envio para a frota.
+  `LH2_CALIBRATION_DIR` = pasta (lê e grava); `LH2_CALIBRATION_FILE` = nome
+  do arquivo em uso dentro dela (absoluto também vale; resolvido em
+  `lh2ActivePath`). Cada solve/correct gera nome novo (data no nome, histórico)
+  e reponta o arquivo em uso para ele (symlink atômico; cópia sem permissão de
+  symlink), então o `.env` não muda por calibração. O `fromFile` resolve o
+  symlink: `source`, `corrected_from` e o `.corners.json` seguem pelo nome
+  datado. Arquivo em uso inexistente = sobe sem calibração; apontado para uma
+  calibração datada (`calibration-*`) = fixo, o solve não sobrescreve. Não é
+  "pegar o mais recente da pasta": só o solve/correct desta borda reponta.
 - O PyDotBot continua necessário só para gravar firmware (cabo e OTA) e o gateway.
 
 #### Backend (`Backend/server/src`) - o que fazer

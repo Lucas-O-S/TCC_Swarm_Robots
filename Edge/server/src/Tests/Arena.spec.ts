@@ -32,17 +32,19 @@ const setup = (gateway: any) => {
 describe("Arena e identidade do gateway", () => {
 
     let dir: string;
-    const original = { dir: lh2Config.calibrationDir, net: mariConfig.networkId, edgeId: edgeConfig.edgeId };
+    const original = { dir: lh2Config.calibrationDir, file: lh2Config.calibrationFile, net: mariConfig.networkId, edgeId: edgeConfig.edgeId };
 
     beforeEach(() => {
         dir = mkdtempSync(join(tmpdir(), "arena-"));
         lh2Config.calibrationDir = dir;
+        lh2Config.calibrationFile = null;
         mariConfig.networkId = 0x1200;
         edgeConfig.edgeId = "lab-borda";
     });
 
     afterEach(() => {
         lh2Config.calibrationDir = original.dir;
+        lh2Config.calibrationFile = original.file;
         mariConfig.networkId = original.net;
         edgeConfig.edgeId = original.edgeId;
         rmSync(dir, { recursive: true, force: true });

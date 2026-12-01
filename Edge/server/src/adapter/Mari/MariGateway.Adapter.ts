@@ -17,12 +17,13 @@ import { HOST_ADDRESS } from "src/Constants/Address.Constants";
 import { FRAME_TYPE_DATA, FRAME_VERSION } from "src/Constants/Frame.Constants";
 import { MARI_TYPE_DATA, MARI_VERSION } from "src/Constants/Mari.Constants";
 import { Lh2Calibration } from "src/Protocols/Swarmit/Lh2Calibration";
-import { lh2Config } from "src/config/lh2.config";
+import { LH2_ACTIVE_FILE_DEFAULT, lh2ActivePath, lh2Config } from "src/config/lh2.config";
 import { Lh2Homography } from "src/Protocols/Swarmit/Lh2Homography";
 import { Lh2Corner } from "src/Enums/Lh2Corner.enum";
 import { LH2_CAPTURE_DEFAULTS, Lh2CaptureSession } from "./Lh2CaptureSession";
 import { Lh2Layout } from "src/Protocols/Swarmit/Lh2Layout";
 import { basename } from "path";
+import { existsSync } from "fs";
 
 // Espaço entre as matrizes de um mesmo envio (uma por estação). O swarmit usa
 // 0,3 s: o enlace não é confiável e uma rajada pode estourar a fila do gateway.
@@ -66,11 +67,22 @@ export class MariGatewayAdapter implements GatewayAdapter, OnModuleInit, OnModul
     onModuleInit(): void {
         // Antes da serial: arquivo configurado e inválido derruba a borda no
         // boot com o motivo no log. Só logar deixaria os robôs sem calibração
-        // sem ninguém perceber.
-        if (lh2Config.calibrationFile) {
-            this.calibration = Lh2Calibration.fromFile(lh2Config.calibrationFile);
+        // sem ninguém perceber. Arquivo que ainda não existe não é erro: é a
+        // pasta antes da primeira calibração, e o solve cria com esse nome.
+        const file = lh2Config.calibrationFile ? lh2ActivePath() : null;
+        if (file && existsSync(file)) {
+            this.calibration = Lh2Calibration.fromFile(file);
             console.log(`[LH2] calibração carregada: ${MariGatewayAdapter.describe(this.calibration)} de ${this.calibration.source}`);
-        } else {
+        } 
+        
+        else if (file) {
+            console.warn(
+                `[LH2] ${file} ainda não existe - nenhuma calibração carregada, os robôs seguem com a que têm na flash; ` +
+                `o próximo solve grava com esse nome`
+            );
+
+        } 
+        else {
             // Sem arquivo indicado, a borda não escolhe um sozinha: o mais
             // recente da pasta pode ser um teste. Os robôs seguem com a
             // calibração que já têm na flash.
@@ -276,10 +288,7 @@ export class MariGatewayAdapter implements GatewayAdapter, OnModuleInit, OnModul
         this.fleet.release(session.address);
         this.capture = null;
 
-        console.log(
-            `[LH2] calibração salva em ${path} e carregada - ` +
-            `para continuar valendo depois de reiniciar a borda, ponha esse caminho no LH2_CALIBRATION_FILE`
-        );
+        console.log(`[LH2] calibração salva em ${path} e carregada - ${MariGatewayAdapter.activate(path)}`);
         return { calibration, cornersFile, marked };
     }
 
@@ -315,9 +324,33 @@ export class MariGatewayAdapter implements GatewayAdapter, OnModuleInit, OnModul
 
         console.log(
             `[LH2] calibração corrigida (${MariGatewayAdapter.describeLayout(to)}) a partir de ${current.source}, ` +
-            `salva em ${path} e carregada - ponha esse caminho no LH2_CALIBRATION_FILE para valer depois de reiniciar`
+            `salva em ${path} e carregada - ${MariGatewayAdapter.activate(path)}`
         );
         return { calibration, from: current.source, marked };
+    }
+
+    // Reponta o arquivo em uso (LH2_CALIBRATION_FILE, ou active.toml com ele
+    // vazio) para a calibração recém-gravada e diz se ela vale depois de
+    // reiniciar a borda. Falhar aqui não desfaz nada: o TOML datado já está
+    // gravado e carregado, só o arquivo em uso ficou no anterior.
+    private static activate(path: string): string {
+        const alias = lh2ActivePath();
+        let pointed: boolean;
+        try {
+            pointed = Lh2Calibration.setActive(alias, path);
+        } catch (error) {
+            return `não consegui apontar ${alias} para ela (${(error as Error).message}); ` +
+                `para valer depois de reiniciar, ponha o nome dela no LH2_CALIBRATION_FILE`;
+        }
+
+        if (!pointed)
+            return `LH2_CALIBRATION_FILE está fixo numa calibração datada (${alias}), que não é sobrescrita - ` +
+                `ao reiniciar volta para ela; para seguir a última, use um nome próprio, ex. LH2_CALIBRATION_FILE=${LH2_ACTIVE_FILE_DEFAULT}`;
+
+        if (!lh2Config.calibrationFile)
+            return `${alias} aponta para ela; para carregar no boot, use LH2_CALIBRATION_FILE=${LH2_ACTIVE_FILE_DEFAULT}`;
+
+        return `${alias} aponta para ela, vale também depois de reiniciar`;
     }
 
     cancelLh2Capture(): boolean {

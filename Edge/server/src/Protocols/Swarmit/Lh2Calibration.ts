@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "fs";
-import { extname, join } from "path";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import { basename, dirname, extname, join, relative, resolve } from "path";
 import { LH2_MATRIX_LEN, LH2_MAX_STATIONS } from "src/Constants/Lh2.Constants";
 import { Lh2Area, Lh2Layout } from "./Lh2Layout";
 
@@ -126,6 +126,47 @@ export class Lh2Calibration {
         return path;
     }
 
+    // Aponta o arquivo em uso (alias, o LH2_CALIBRATION_FILE) para target, a
+    // calibração recém-gravada com a data no nome. Symlink relativo, criado ao
+    // lado e renomeado por cima: quem ler no meio da troca vê o antigo ou o
+    // novo, nunca nenhum. Sem permissão de symlink (Windows sem modo
+    // desenvolvedor) vira cópia: funciona igual, só o "file" do GET passa a
+    // mostrar o alias. Devolve false sem mexer em nada quando o alias é um
+    // arquivo de calibração de verdade (ver isHistory).
+    static setActive(alias: string, target: string): boolean {
+        if (Lh2Calibration.isHistory(alias)) return false;
+
+        mkdirSync(dirname(alias), { recursive: true });
+        
+        const tmp = `${alias}.${process.pid}.tmp`;
+        
+        rmSync(tmp, { force: true });
+        
+        try {
+            symlinkSync(relative(dirname(alias), target), tmp);
+        } 
+        
+        catch {
+            copyFileSync(target, tmp);
+        }
+        renameSync(tmp, alias);
+        return true;
+    }
+
+    // Arquivo comum com nome de calibração (calibration-*.toml do solve e do
+    // PyDotBot, calibration.out legado) é histórico: o LH2_CALIBRATION_FILE
+    // fixo nele não é repontado, senão a calibração antiga se perderia. Symlink
+    // ou arquivo com outro nome (active.toml, a cópia do Windows) é apelido.
+    static isHistory(path: string): boolean {
+        return existsSync(path) && !lstatSync(path).isSymbolicLink() && basename(path).startsWith("calibration");
+    }
+
+    // Arquivo de verdade por trás do apelido (um nível de symlink, o que o
+    // setActive cria). Arquivo comum volta como veio.
+    static resolveFile(path: string): string {
+        return lstatSync(path).isSymbolicLink() ? resolve(dirname(path), readlinkSync(path)) : path;
+    }
+
     // Linhas do retângulo e da área (vazio para quadrado no layout do
     // PyDotBot, para o arquivo continuar igual ao dele).
     private static layoutToml(meta: Lh2CalibrationMeta): string {
@@ -153,7 +194,11 @@ export class Lh2Calibration {
         return tag.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
     }
 
-    static fromFile(path: string): Lh2Calibration {
+    // Pelo active.toml, a source é o arquivo apontado: é o nome que o GET
+    // mostra, que vai no corrected_from e ao lado do qual fica o .corners.json.
+    static fromFile(file: string): Lh2Calibration {
+
+        const path = Lh2Calibration.resolveFile(file);
 
         const raw = readFileSync(path);
 
