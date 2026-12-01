@@ -1,7 +1,11 @@
+import { writeFileSync } from "fs";
+import { basename } from "path";
 import { LH2_CAPTURE_RETRIES, LH2_CAPTURE_TIMEOUT_MS } from "src/Constants/Lh2.Constants";
 import { LH2_CORNER_ORDER, Lh2Corner } from "src/Enums/Lh2Corner.enum";
 import { Lh2Sample } from "src/Protocols/Swarmit/Swarmit.Protocol";
 import { Protocol } from "src/Protocols/Protocol";
+import { Lh2Calibration } from "src/Protocols/Swarmit/Lh2Calibration";
+import { Lh2Area, Lh2Layout } from "src/Protocols/Swarmit/Lh2Layout";
 
 // Captura LH2 de um robô, canto a canto - o `lh2-calibration collect` do
 // PyDotBot 0.30.0 (dotbot/calibration/ota.py), dentro da borda. Sem Nest nem
@@ -29,7 +33,12 @@ export const LH2_CAPTURE_DEFAULTS: Lh2CaptureOptions = {
 
 export interface Lh2CaptureView {
     address: string;
-    distanceMm: number;
+    // Retângulo de calibração (quadrado = largura igual à altura).
+    widthMm: number;
+    heightMm: number;
+    // Para onde cada canto vai (mm no referencial) e a área real (null = layout do PyDotBot).
+    references: Record<Lh2Corner, [number, number]>;
+    area: Lh2Area | null;
     tag: string | null;
     captured: Partial<Record<Lh2Corner, Lh2Sample>>;
     missing: Lh2Corner[];
@@ -40,6 +49,26 @@ export interface Lh2CaptureView {
     channel: number | null;
     // Estações (índice = canal - 1) que responderam mas não são a calibrada.
     otherStations: number[];
+}
+
+// Leituras cruas dos 4 cantos, gravadas ao lado do TOML no solve. Com elas a
+// matriz pode ser recalculada (outro lado, outra origem) sem voltar ao chão -
+// enquanto a base station não sair do lugar.
+export interface Lh2CornersRecord {
+    schemaVersion: 1;
+    createdAt: string;
+    calibrationFile: string;
+    address: string;
+    // Layout usado no solve: retângulo, canto top-left dele e área (area null = PyDotBot).
+    widthMm: number;
+    heightMm: number;
+    rectX: number;
+    rectY: number;
+    area: Lh2Area | null;
+    tag: string | null;
+    station: number;
+    channel: number;
+    corners: Record<Lh2Corner, Lh2Sample>;
 }
 
 // Já tem um canto esperando resposta: um pedido por vez, senão a resposta de
@@ -70,7 +99,8 @@ export class Lh2CaptureSession {
     // station null = escolhe pela primeira leitura.
     constructor(
         address: string,
-        readonly distanceMm: number,
+        // Onde o retângulo fica no referencial (ver Lh2Layout) - decide os pontos de referência do solve.
+        readonly layout: Lh2Layout,
         readonly tag: string | null,
         private readonly trigger: () => void,
         private readonly options: Lh2CaptureOptions = LH2_CAPTURE_DEFAULTS,
@@ -137,10 +167,40 @@ export class Lh2CaptureSession {
         return Object.fromEntries(LH2_CORNER_ORDER.map((c) => [c, this.samples.get(c)!])) as Record<Lh2Corner, Lh2Sample>;
     }
 
+    // Grava as leituras dos cantos em <toml sem extensão>.corners.json e
+    // devolve o caminho. Só com os 4 cantos (corners() recusa antes).
+    saveCorners(tomlPath: string, createdAt: Date = new Date()): string {
+        // Antes de tudo: sem os 4 cantos, recusa (e com eles a estação já foi escolhida).
+        const corners = this.corners();
+        const record: Lh2CornersRecord = {
+            schemaVersion: 1,
+            createdAt: createdAt.toISOString(),
+            calibrationFile: basename(tomlPath),
+            address: this.address,
+            widthMm: this.layout.widthMm,
+            heightMm: this.layout.heightMm,
+            rectX: this.layout.rectX,
+            rectY: this.layout.rectY,
+            area: this.layout.area,
+            // Mesma forma que vai no tag do TOML (slug), para os dois arquivos baterem.
+            tag: this.tag ? Lh2Calibration.slug(this.tag) || null : null,
+            station: this.station!,
+            channel: this.station! + 1,
+            corners,
+        };
+
+        const path = tomlPath.replace(/\.toml$/, "") + ".corners.json";
+        writeFileSync(path, JSON.stringify(record, null, 2) + "\n", "utf8");
+        return path;
+    }
+
     view(): Lh2CaptureView {
         return {
             address: this.address,
-            distanceMm: this.distanceMm,
+            widthMm: this.layout.widthMm,
+            heightMm: this.layout.heightMm,
+            references: Object.fromEntries(LH2_CORNER_ORDER.map((c) => [c, this.layout.corner(c)])) as Record<Lh2Corner, [number, number]>,
+            area: this.layout.area,
             tag: this.tag,
             captured: Object.fromEntries(this.samples),
             missing: this.missing(),

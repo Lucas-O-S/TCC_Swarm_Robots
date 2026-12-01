@@ -60,6 +60,17 @@ robô do Auto. Nos simuladores a lista vazia também para o robô.
 
 - `GET /v1/robots` → `[{ address, status, state }]`
 - `GET /v1/robots/:address` → `{ address, status, state }` (404 se a borda nunca ouviu o robô)
+- `GET /v1/gateway` → `{ edgeId, mode, networkId }` — quem é este gateway (`EDGE_ID`, `GATEWAY_MODE` = `mari` \| `mqtt` \| `simulator`, `MARI_NETWORK_ID` em 4 hex). O modo entra na identidade porque a mesma borda em mqtt tem o mesmo `EDGE_ID` e rede.
+- `GET /v1/arena` → a área em que os robôs deste gateway reportam a posição, no referencial deles (mm, Y pra baixo; é dela que o mapa nasce, sem conversão):
+
+  | Campo | O que é |
+  | --- | --- |
+  | `gateway` | o mesmo do `GET /v1/gateway` |
+  | `source` | `lh2` (calibração carregada, modo mari), `simulator` (tamanho de mapa que o RobotSwarmSimulator publica, retido em `/mari/{NETID}/arena`, modo mqtt) ou `null` (desconhecida: mari sem calibração, mqtt sem mensagem do simulador, ou o modo `simulator` interno, que não tem mapa) |
+  | `layout` | `area` (área real informada na calibração, começando em (1000, 1000)), `pydotbot` (calibração sem área: arena de 5 × o retângulo a partir de (0, 0)) ou `simulator` (arena do simulador a partir de (0, 0)) |
+  | `area` | `{ x, y, width, height }` em mm |
+  | `calibration` | retângulo das 4 marcas de calibração `{ x, y, width, height }` (só `lh2`) |
+  | `channels`, `version`, `file` | canais calibrados, `created_at` e TOML da calibração (só `lh2`) |
 
 ### Eventos (socket.io)
 
@@ -68,6 +79,7 @@ robô do Auto. Nos simuladores a lista vazia também para o robô.
 | `robot:states` | `{ states: [{ address, type, payloadType, data, position, updatedAt }, ...] }` — lote a cada ~20 ms, em ordem de chegada |
 | `robot:status` | `{ address, status, lastSync }` — `status`: 0 Active, 1 Inactive (>5 s sem frame), 2 Lost (>60 s) |
 | `robot:joined` | `{ address }` — primeiro advertisement desde que a borda subiu |
+| `arena:snapshot` | o mesmo do `GET /v1/arena`, quando a calibração muda (solve ou correct) |
 
 - `type`: nome do payload (`DOTBOT_ADVERTISEMENT`, `GPS_POSITION`, ...).
 - `data`: campos decodificados como vieram do robô (`battery` em mV, `pos_x`/`pos_y` em mm, `waypoint_idx`...).
@@ -80,8 +92,16 @@ quadro atual e daí em diante seguir os eventos.
 
 Fora do modo `mari` o GET responde `supported: false` e as demais rotas, `409`.
 
-- `GET /v1/lh2/calibration` → arquivo carregado e a calibração reportada por robô.
+- `GET /v1/lh2/calibration` → arquivo carregado, `metadata` (`{ distanceMm, tag, createdAt }` lidos do `[metadata]` do TOML; `null` sem arquivo ou com `calibration.out`) e a calibração reportada por robô.
 - `POST /v1/lh2/calibration/push` `{ address? }` → `202`; reenvia a calibração carregada (sem `address`, a frota toda).
+
+No boot, com `LH2_CALIBRATION_FILE` preenchido, a borda carrega esse arquivo e
+cada robô que aparecer recebe essa calibração **uma vez nesta execução**, mesmo
+já reportando calibrado - o device-info só traz contagem e flags, então dois
+robôs com matrizes diferentes na flash pareceriam iguais. Quem já estava
+rodando recebe quando passar pelo Bootloader (`forcePending` no GET). Com o
+campo vazio nada é carregado nem enviado (a borda não escolhe o arquivo mais
+recente sozinha) e os robôs seguem com a calibração que têm na flash.
 
 Captura pela própria borda (substitui o `dotbot swarm lh2-calibration collect`):
 base station em qualquer canal, quadrado marcado no chão, robô ligado. A
@@ -92,11 +112,53 @@ zerados), que é como o firmware procura a homografia.
 
 | Rota | Corpo | O que faz |
 | --- | --- | --- |
-| `POST /v1/lh2/calibration/session` | `{ address, distanceMm?, tag?, channel? }` | reserva o robô (STOP se estiver rodando; sem calibração nem START até terminar). `distanceMm` = lado do quadrado, default 500; a arena útil é 5 × o lado |
+| `POST /v1/lh2/calibration/session` | `{ address, distanceMm? \| widthMm? + heightMm?, tag?, channel?, areaWidthMm?, areaHeightMm?, rectXMm?, rectYMm? }` | reserva o robô (STOP se estiver rodando; sem calibração nem START até terminar). As 4 marcas no chão formam um retângulo: `distanceMm` para quadrado (default 500) ou `widthMm` + `heightMm` (nunca os dois jeitos). Com os 4 campos da área (juntos), a calibração sai no referencial da área real (ver abaixo); sem eles, layout do PyDotBot (arena de 5 × o tamanho). A resposta mostra `widthMm`/`heightMm`, `references` (para onde cada canto vai) e `area` |
 | `GET /v1/lh2/calibration/session` | - | cantos capturados, `missing`, `pending`, `station`/`channel` calibrados, `otherStations` (índices vistos e ignorados) |
 | `POST /v1/lh2/calibration/session/capture` | `{ corner }` | `top-left`, `top-right`, `bottom-left` ou `bottom-right`, com o fotodiodo do robô na marca. Espera a leitura (até ~20 s); `504` se não vier, `409` fora do Bootloader |
-| `POST /v1/lh2/calibration/session/solve` | - | calcula a homografia, grava o TOML (formato do PyDotBot 0.30.0, em `LH2_CALIBRATION_DIR`), carrega e marca a frota toda para receber. `400` se faltar canto ou as capturas forem inconsistentes |
+| `POST /v1/lh2/calibration/session/solve` | - | calcula a homografia, grava o TOML (formato do PyDotBot 0.30.0, em `LH2_CALIBRATION_DIR`) e, ao lado, `<nome>.corners.json` com as leituras cruas dos 4 cantos (para recalcular sem voltar ao chão enquanto a base não mudar de lugar); carrega e marca a frota toda para receber. Devolve `file`, `cornersFile` e `metadata`. `400` se faltar canto ou as capturas forem inconsistentes |
 | `DELETE /v1/lh2/calibration/session` | - | cancela e solta o robô |
+| `POST /v1/lh2/calibration/correct` | só o que foi digitado errado: `distanceMm` \| `widthMm` + `heightMm`, os 4 campos da área, `tag` | refaz a calibração **carregada** com a medida certa, sem voltar ao chão (vale enquanto a base não sair do lugar e se os cantos foram capturados nas marcas certas); o resto continua como estava. Grava um TOML novo (`corrected_from` no `[metadata]`), carrega e marca a frota. `409` sem calibração carregada, sem `[metadata]` ou com captura em andamento; `400` sem nada para corrigir, campo faltando ou retângulo fora da área |
+
+**Referencial da área real.** O PyDotBot põe a marca no meio de uma arena de
+5 × o tamanho dela: o (0,0) é um ponto virtual a 2 larguras/alturas do canto
+top-left (quadrado de 800 → canto em (1600, 1600)). Informando a área, o (0,0)
+passa a ficar **1000 mm** (`LH2_AREA_MARGIN_MM`) antes do canto
+superior-esquerdo da área, para cima e para a esquerda, e o retângulo onde ele
+foi marcado: `rectXMm`/`rectYMm` = distância da borda esquerda/de cima da área
+até o canto top-left do retângulo, medida no chão. Ex.: área 1200 × 1200,
+quadrado de 800 a 200 mm das bordas → área de (1000, 1000) a (2200, 2200),
+quadrado de (1200, 1200) a (2000, 2000). Um retângulo grande, perto do tamanho
+da área (recuado das paredes o bastante para o robô chegar nos cantos), erra
+menos que um quadrado pequeno longe das marcas. A margem existe porque
+coordenada negativa o firmware descarta: robô até 1 m fora da área continua
+com posição. É fixa para o canto da área não mudar se a calibração for refeita
+com outro retângulo. Vai no `[metadata]` (`calibration_width_mm`/
+`calibration_height_mm` no retângulo, `rect_x_mm`, `rect_y_mm`, `area_*_mm` -
+o PyDotBot ignora, só lê `data_hex`; o `calibration_distance_mm` leva a
+largura) e aparece no `metadata` do GET.
+
+**Conferir a calibração (à mão, 1 minuto).** Com 4 pontos a matriz sempre
+"fecha", então lado digitado errado, cantos capturados fora de ordem ou base
+que mudou de lugar não dão erro. Depois de calibrar, pare o robô em pontos
+conhecidos e compare com o `GET /v1/robots/:address` (`position.x`/`y`).
+Esperado com a área informada (margem de 1000 mm):
+
+| Ponto no chão | x | y |
+| --- | --- | --- |
+| canto superior-esquerdo da área | 1000 | 1000 |
+| canto top-left do retângulo | 1000 + `rectXMm` | 1000 + `rectYMm` |
+| canto bottom-right do retângulo | 1000 + `rectXMm` + largura | 1000 + `rectYMm` + altura |
+| centro do retângulo | 1000 + `rectXMm` + largura / 2 | 1000 + `rectYMm` + altura / 2 |
+
+Diferenças de alguns centímetros são normais (robô posicionado à mão). Tudo
+esticado ou encolhido na mesma proporção = medida digitada errada → `POST
+.../correct`. Eixos trocados, espelho ou deslocamento que muda de um ponto
+para outro = cantos fora de ordem ou base mexida → capturar de novo. A
+tabela não prova a escala: se a medida digitada estiver errada, todos os
+pontos erram na mesma proporção e continuam "batendo" com a conta. A escala se
+confere com trena: o retângulo no chão tem a largura e a altura digitadas (e
+as duas diagonais iguais), ou o robô andado 50 cm medidos muda a leitura em
+500 mm.
 
 O TOML gerado só continua carregado depois de reiniciar a borda se o caminho
 dele for para o `LH2_CALIBRATION_FILE`.
@@ -114,7 +176,8 @@ com o back fora do ar.
 | `EDGE_ID` | nome desta borda no back; único entre as bordas ligadas no mesmo back. Vazio = hostname da máquina |
 | `EDGE_TOKEN` | o mesmo token da borda, mandado no handshake |
 
-Handshake: `auth: { token: EDGE_TOKEN, edgeId: EDGE_ID }`, transporte só
+Handshake: `auth: { token: EDGE_TOKEN, edgeId: EDGE_ID, mode: GATEWAY_MODE, networkId: "1200" }`
+(identidade do gateway, a mesma do `GET /v1/gateway`), transporte só
 `websocket`. A reconexão é automática (1 s até 10 s entre tentativas). Se o
 back recusar o handshake (token), a borda tenta de novo a cada 30 s. Se o back
 derrubar a conexão, ela reconecta na hora.
@@ -124,6 +187,7 @@ Eventos borda → back:
 | Evento | Payload |
 | --- | --- |
 | `robot:snapshot` | `{ robots: [{ address, status, state }, ...] }` — o mesmo do `GET /v1/robots`, mandado a cada (re)conexão (o back não consegue chamar o REST da borda) |
+| `arena:snapshot` | o mesmo do `GET /v1/arena`, mandado a cada (re)conexão e quando a calibração muda |
 | `robot:states` / `robot:status` / `robot:joined` | iguais aos da seção "Eventos" acima, na mesma ordem em que saem para os clientes locais |
 
 Com o uplink desconectado, os eventos são descartados (não acumulam para a
@@ -173,6 +237,8 @@ server/src/
     Auth/           token único (EDGE_TOKEN)
     Uplink/         socket.io-client até o back (BACKEND_URL, EDGE_ID, reconexão)
     Bridge/         liga o uplink ao Swarm (snapshot) e ao Commands (robot:command validado)
-  Websockets/       socket.io: robot:states / robot:status / robot:joined (+ cópia pelo uplink)
+    Lh2/            calibração LH2: GET/push, captura (session), correção (correct)
+    Arena/          GET /v1/gateway, GET /v1/arena, arena:snapshot (área a partir da calibração ou da arena do simulador)
+  Websockets/       socket.io: robot:states / robot:status / robot:joined / arena:snapshot (+ cópia pelo uplink)
   Tests/            HDLC byte a byte contra o marilib (npm test)
 ```

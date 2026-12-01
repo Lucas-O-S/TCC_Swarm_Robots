@@ -5,7 +5,11 @@ import { MariGatewayAdapter } from "src/adapter/Mari/MariGateway.Adapter";
 import { SwarmitNode } from "src/adapter/Mari/SwarmitFleet";
 import { SwarmitDeviceStatus } from "src/Enums/SwarmitDeviceStatus.enum";
 import { Protocol } from "src/Protocols/Protocol";
-import { Lh2CalibrationView, Lh2CornerResult, Lh2PushResult, Lh2RobotView, Lh2SolveResult } from "./Lh2.Types";
+import { Lh2CalibrationMetaView, Lh2CalibrationView, Lh2CornerResult, Lh2CorrectResult, Lh2PushResult, Lh2RobotView, Lh2SolveResult } from "./Lh2.Types";
+import { Lh2Layout } from "src/Protocols/Swarmit/Lh2Layout";
+import { Lh2LayoutDto } from "./DTO/lh2.layout.dto";
+import { Lh2CorrectDto } from "./DTO/lh2.correct.dto";
+import { Lh2Calibration } from "src/Protocols/Swarmit/Lh2Calibration";
 import { Lh2CaptureBusyError, Lh2CaptureTimeoutError, Lh2CaptureView } from "src/adapter/Mari/Lh2CaptureSession";
 import { Lh2Corner } from "src/Enums/Lh2Corner.enum";
 import { LH2_CALIBRATION_DISTANCE_DEFAULT } from "src/Constants/Lh2.Constants";
@@ -25,7 +29,7 @@ export class Lh2Service {
         const mari = this.mari();
 
         if (!mari) {
-            return { supported: false, file: null, stationCount: null, channels: null, robots: [] };
+            return { supported: false, file: null, stationCount: null, channels: null, metadata: null, robots: [] };
         }
 
         const calibration = mari.lh2Calibration();
@@ -36,6 +40,7 @@ export class Lh2Service {
             file: calibration?.source ?? null,
             stationCount,
             channels: calibration ? Lh2Service.channels(calibration.stations) : null,
+            metadata: calibration ? Lh2Service.metadata(calibration) : null,
             robots: mari.swarmitFleet().map((node) => this.robotView(node, stationCount)),
         };
     }
@@ -70,7 +75,42 @@ export class Lh2Service {
             throw new NotFoundException(`A malha SwarmIT nunca reportou o robô '${Protocol.normalizeAddress(dto.address)}'`);
 
         const station = dto.channel === undefined ? null : dto.channel - 1;
-        return mari.beginLh2Capture(dto.address, dto.distanceMm ?? LH2_CALIBRATION_DISTANCE_DEFAULT, dto.tag ?? null, station).view();
+        
+        const layout = Lh2Service.layoutOf(dto, null);
+        
+        return mari.beginLh2Capture(dto.address, layout, dto.tag ?? null, station).view();
+    }
+
+    // Medida digitada errado na calibração carregada: refaz com a certa, sem
+    // voltar ao chão. O que não veio no corpo continua como está.
+    correct(dto: Lh2CorrectDto): Lh2CorrectResult {
+        const mari = this.requireMari();
+
+        if (mari.lh2CaptureSession())
+            throw new ConflictException(`Captura em andamento para ${mari.lh2CaptureSession()!.address} - resolva ou cancele antes`);
+
+        const current = mari.lh2Calibration();
+        if (!current)
+            throw new ConflictException("Nenhuma calibração carregada (LH2_CALIBRATION_FILE vazio)");
+        const before = current.layout;
+        if (!before)
+            throw new ConflictException(`${current.source} não tem [metadata] (calibration.out?): sem as medidas não dá para corrigir`);
+
+        const layout = Lh2Service.layoutOf(dto, before);
+        if (layout.equals(before) && dto.tag === undefined)
+            throw new BadRequestException("Nada para corrigir: as medidas informadas são as da calibração carregada");
+
+        const { calibration, from, marked } = mari.correctLh2Calibration(layout, dto.tag ?? null);
+
+        return {
+            file: calibration.source,
+            from,
+            metadata: Lh2Service.metadata(calibration),
+            stationCount: calibration.count,
+            channels: Lh2Service.channels(calibration.stations),
+            marked,
+            notInBootloader: this.notInBootloader(mari, marked),
+        };
     }
 
     getCapture(): Lh2CaptureView {
@@ -100,9 +140,13 @@ export class Lh2Service {
             throw new BadRequestException(`Faltam os cantos: ${session.view().missing.join(", ")}`);
 
         try {
-            const { calibration, marked } = mari.solveLh2Capture();
+            
+            const { calibration, cornersFile, marked } = mari.solveLh2Capture();
+            
             return {
                 file: calibration.source,
+                cornersFile,
+                metadata: Lh2Service.metadata(calibration),
                 stationCount: calibration.count,
                 channels: Lh2Service.channels(calibration.stations),
                 marked,
@@ -141,6 +185,57 @@ export class Lh2Service {
 
     private static channels(stations: number[]): number[] {
         return stations.map((index) => index + 1);
+    }
+
+    private static metadata(calibration: Lh2Calibration): Lh2CalibrationMetaView | null {
+        const meta = calibration.meta;
+        const layout = calibration.layout;
+        if (!meta || !layout) return null;
+        return {
+            distanceMm: meta.distanceMm,
+            widthMm: layout.widthMm,
+            heightMm: layout.heightMm,
+            tag: meta.tag ?? null,
+            createdAt: meta.createdAt?.toISOString() ?? null,
+            rectX: layout.rectX,
+            rectY: layout.rectY,
+            area: layout.area,
+            correctedFrom: meta.correctedFrom ?? null,
+        };
+    }
+
+    // Layout pedido. Tamanho: distanceMm (quadrado) ou widthMm + heightMm
+    // (retângulo); área: os quatro campos juntos ou nenhum. Na correção, o
+    // que não veio sai de `base` (a calibração carregada); na captura, sem
+    // tamanho vale o lado padrão e sem área, o layout do PyDotBot. Campos
+    // soltos ou retângulo fora da área = 400.
+    private static layoutOf(dto: Lh2LayoutDto, base: Lh2Layout | null): Lh2Layout {
+        const rect = dto.widthMm !== undefined || dto.heightMm !== undefined;
+
+        if (rect && (dto.widthMm === undefined || dto.heightMm === undefined))
+            throw new BadRequestException("Informe juntos widthMm e heightMm");
+
+        if (rect && dto.distanceMm !== undefined)
+            throw new BadRequestException("Use distanceMm (quadrado) ou widthMm + heightMm (retângulo), não os dois");
+
+        const width = dto.widthMm ?? dto.distanceMm ?? base?.widthMm ?? LH2_CALIBRATION_DISTANCE_DEFAULT;
+        const height = dto.heightMm ?? dto.distanceMm ?? base?.heightMm ?? LH2_CALIBRATION_DISTANCE_DEFAULT;
+
+        const fields = [dto.areaWidthMm, dto.areaHeightMm, dto.rectXMm, dto.rectYMm];
+        const given = fields.filter((value) => value !== undefined).length;
+
+        if (given !== 0 && given !== fields.length)
+            throw new BadRequestException("Informe juntos areaWidthMm, areaHeightMm, rectXMm e rectYMm");
+
+        const placement = given === fields.length
+            ? { areaWidthMm: dto.areaWidthMm!, areaHeightMm: dto.areaHeightMm!, rectXMm: dto.rectXMm!, rectYMm: dto.rectYMm! }
+            : base?.placement() ?? null;
+
+        try {
+            return placement ? Lh2Layout.inArea(width, height, placement) : Lh2Layout.legacy(width, height);
+        } catch (error) {
+            throw new BadRequestException((error as Error).message);
+        }
     }
 
     private mari(): MariGatewayAdapter | null {
