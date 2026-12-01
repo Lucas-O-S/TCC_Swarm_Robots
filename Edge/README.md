@@ -95,6 +95,10 @@ Fora do modo `mari` o GET responde `supported: false` e as demais rotas, `409`.
 - `GET /v1/lh2/calibration` → arquivo carregado, `metadata` (`{ distanceMm, tag, createdAt }` lidos do `[metadata]` do TOML; `null` sem arquivo ou com `calibration.out`) e a calibração reportada por robô.
 - `POST /v1/lh2/calibration/push` `{ address? }` → `202`; reenvia a calibração carregada (sem `address`, a frota toda).
 
+`LH2_CALIBRATION_DIR` é a pasta das calibrações (a borda lê e grava nela;
+default `~/.dotbot/calibrations`) e `LH2_CALIBRATION_FILE` é o nome do arquivo
+em uso dentro dela (ex. `active.toml`; caminho absoluto também vale).
+
 No boot, com `LH2_CALIBRATION_FILE` preenchido, a borda carrega esse arquivo e
 cada robô que aparecer recebe essa calibração **uma vez nesta execução**, mesmo
 já reportando calibrado - o device-info só traz contagem e flags, então dois
@@ -160,8 +164,16 @@ confere com trena: o retângulo no chão tem a largura e a altura digitadas (e
 as duas diagonais iguais), ou o robô andado 50 cm medidos muda a leitura em
 500 mm.
 
-O TOML gerado só continua carregado depois de reiniciar a borda se o caminho
-dele for para o `LH2_CALIBRATION_FILE`.
+Cada `solve`/`correct` grava um TOML com nome novo (data no nome, fica como
+histórico, com o `.corners.json` ao lado) e reponta o arquivo do
+`LH2_CALIBRATION_FILE` para ele (symlink trocado de forma atômica; cópia onde o
+SO não deixa criar symlink). O `.env` não muda a cada calibração e a borda
+reinicia com a última. O `file` do GET mostra o arquivo apontado, não o nome
+em uso. Arquivo em uso que ainda não existe não é erro: a borda sobe sem
+calibração e o próximo `solve` cria. Com o `LH2_CALIBRATION_FILE` fixo numa
+calibração datada (`calibration-...`), ela não é sobrescrita e a borda volta
+para ela ao reiniciar (o log do solve avisa); com ele vazio, o solve usa
+`active.toml`, mas nada é carregado no boot.
 
 ### Uplink (a borda conecta no back)
 

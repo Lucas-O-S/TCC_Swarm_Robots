@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "fs";
+import { lstatSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { Lh2Calibration } from "../Protocols/Swarmit/Lh2Calibration";
@@ -124,6 +124,31 @@ describe("Lh2Calibration.fromFile", () => {
         const path = Lh2Calibration.fromPayload(payload(matrix(1))).saveToml(dir, { distanceMm: 800, tag: "arena taak", createdAt });
 
         expect(Lh2Calibration.fromFile(path).meta).toEqual({ distanceMm: 800, tag: "arena-taak", createdAt });
+    });
+
+    it("o arquivo em uso segue a última calibração e a source é o arquivo apontado", () => {
+        const first = Lh2Calibration.fromPayload(payload(matrix(1))).saveToml(dir, { distanceMm: 500, createdAt: new Date("2026-12-01T10:00:00Z") });
+        const second = Lh2Calibration.fromPayload(payload(matrix(2))).saveToml(dir, { distanceMm: 800, createdAt: new Date("2026-12-01T11:00:00Z") });
+        const alias = join(dir, "active.toml");
+
+        expect(Lh2Calibration.setActive(alias, first)).toBe(true);
+        expect(lstatSync(alias).isSymbolicLink()).toBe(true);
+        expect(Lh2Calibration.fromFile(alias).source).toBe(first);
+
+        // Mesmo nome, outra calibração: o .env não muda.
+        expect(Lh2Calibration.setActive(alias, second)).toBe(true);
+        const loaded = Lh2Calibration.fromFile(alias);
+        expect(loaded.source).toBe(second);
+        expect(loaded.meta?.distanceMm).toBe(800);
+    });
+
+    it("FILE fixo numa calibração datada não é sobrescrito", () => {
+        const pinned = Lh2Calibration.fromPayload(payload(matrix(1))).saveToml(dir, { distanceMm: 500, createdAt: new Date("2026-12-01T12:00:00Z") });
+        const fresh = Lh2Calibration.fromPayload(payload(matrix(2))).saveToml(dir, { distanceMm: 800, createdAt: new Date("2026-12-01T13:00:00Z") });
+
+        expect(Lh2Calibration.setActive(pinned, fresh)).toBe(false);
+        expect(lstatSync(pinned).isSymbolicLink()).toBe(false);
+        expect(Lh2Calibration.fromFile(pinned).meta?.distanceMm).toBe(500);
     });
 });
 

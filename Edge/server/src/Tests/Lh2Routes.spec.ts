@@ -155,14 +155,18 @@ describe("/v1/lh2/calibration/session - captura pela borda", () => {
 
     let dir: string;
     const originalDir = lh2Config.calibrationDir;
+    const originalFile = lh2Config.calibrationFile;
 
+    // FILE com nome só: fica dentro da pasta temporária (o do .env pode ser absoluto).
     beforeEach(() => {
         dir = mkdtempSync(join(tmpdir(), "lh2-capture-"));
         lh2Config.calibrationDir = dir;
+        lh2Config.calibrationFile = "em-uso.toml";
     });
 
     afterEach(() => {
         lh2Config.calibrationDir = originalDir;
+        lh2Config.calibrationFile = originalFile;
         rmSync(dir, { recursive: true, force: true });
         jest.useRealTimers();
     });
@@ -194,6 +198,9 @@ describe("/v1/lh2/calibration/session - captura pela borda", () => {
         const saved = Lh2Calibration.fromFile(result.file);
         expect(saved.payload.equals(adapter.lh2Calibration()!.payload)).toBe(true);
         expect(service.getCalibration().file).toBe(result.file);
+
+        // O arquivo do LH2_CALIBRATION_FILE (na pasta) aponta para ela: o .env não muda.
+        expect(Lh2Calibration.fromFile(join(dir, "em-uso.toml")).source).toBe(result.file);
 
         // Lado, tag e data do [metadata], no solve e no GET.
         // Sem área informada: layout do PyDotBot (canto TL do quadrado em 2 × o lado).
@@ -381,14 +388,18 @@ describe("POST /v1/lh2/calibration/correct", () => {
 
     let dir: string;
     const originalDir = lh2Config.calibrationDir;
+    const originalFile = lh2Config.calibrationFile;
 
+    // FILE com nome só: fica dentro da pasta temporária (o do .env pode ser absoluto).
     beforeEach(() => {
         dir = mkdtempSync(join(tmpdir(), "lh2-correct-"));
         lh2Config.calibrationDir = dir;
+        lh2Config.calibrationFile = "em-uso.toml";
     });
 
     afterEach(() => {
         lh2Config.calibrationDir = originalDir;
+        lh2Config.calibrationFile = originalFile;
         rmSync(dir, { recursive: true, force: true });
     });
 
@@ -419,6 +430,7 @@ describe("POST /v1/lh2/calibration/correct", () => {
 
         expect(result).toMatchObject({ from: path, stationCount: 13, channels: [13], metadata: { distanceMm: 800, widthMm: 800, heightMm: 800, area: null, correctedFrom: basename(path) } });
         expect(adapter.lh2Calibration()!.source).toBe(result.file);
+        expect(Lh2Calibration.fromFile(join(dir, "em-uso.toml")).source).toBe(result.file);
 
         // O canto top-left lia (1000, 1000) com lado 500; com 800 lê (1600, 1600).
         const camera = cameraAt(Lh2Homography.fromWire(REAL), [1000, 1000]);
