@@ -4,6 +4,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { edgeConfig } from './config/edge.config';
+import { gatewayConfig } from './config/gateway.config';
 
 async function bootstrap() {
 
@@ -18,7 +19,7 @@ async function bootstrap() {
         .setTitle('TCC Swarm Robots - Borda')
         .setDescription(
             'Borda dos robôs: fala Mari/HDLC com o gateway e expõe a frota por REST (/v1) ' +
-            'e socket.io (eventos robot:state, robot:status, robot:joined).'
+            'e socket.io (eventos robot:states, robot:status, robot:joined).'
         )
         .setVersion('1.0')
         .addBearerAuth()
@@ -34,6 +35,6 @@ async function bootstrap() {
     }));
 
     await app.listen(edgeConfig.port, '0.0.0.0');
-    console.log(`[EDGE] borda rodando na porta ${edgeConfig.port} (GATEWAY_MODE=${process.env.GATEWAY_MODE ?? 'simulator'})`);
+    console.log(`[EDGE] borda rodando na porta ${edgeConfig.port} (GATEWAY_MODE=${gatewayConfig.mode})`);
 }
 bootstrap();
